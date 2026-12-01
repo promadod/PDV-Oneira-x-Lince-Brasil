@@ -166,10 +166,15 @@ class EmitirAvulsaForm(forms.Form):
         from app_pdv.models import Produto
         qs = Produto.objects.filter(loja=loja, ativo=True).order_by('nome_venda') if loja else Produto.objects.none()
         produto_choices = [('', '— Selecione —')] + [
-            (str(p.id), f'{p.nome_venda} (#{p.id})') for p in qs
+            (
+                str(p.id),
+                f'{p.nome_venda} · {p.codigo_barras} (#{p.id})' if (p.codigo_barras or '').strip()
+                else f'{p.nome_venda} (#{p.id})',
+            )
+            for p in qs
         ]
         self.fields['produto_id'].choices = produto_choices
-        self.fields['produto_id'].widget.attrs.setdefault('class', 'form-control')
+        self.fields['produto_id'].widget.attrs.setdefault('class', 'form-control fiscal-select-search')
 
 
 class LoteAvulsoForm(forms.Form):
@@ -213,9 +218,14 @@ class LoteAvulsoForm(forms.Form):
         from app_pdv.models import Produto
         qs = Produto.objects.filter(loja=loja, ativo=True).order_by('nome_venda') if loja else Produto.objects.none()
         self.fields['produto_id'].choices = [('', '— Selecione —')] + [
-            (str(p.id), f'{p.nome_venda} (#{p.id})') for p in qs
+            (
+                str(p.id),
+                f'{p.nome_venda} · {p.codigo_barras} (#{p.id})' if (p.codigo_barras or '').strip()
+                else f'{p.nome_venda} (#{p.id})',
+            )
+            for p in qs
         ]
-        self.fields['produto_id'].widget.attrs.setdefault('class', 'form-control')
+        self.fields['produto_id'].widget.attrs.setdefault('class', 'form-control fiscal-select-search')
 
 
 class ContabilidadePeriodoForm(forms.Form):
@@ -419,9 +429,14 @@ class EmitirNFeForm(forms.Form):
                 field.widget.attrs.setdefault('class', 'form-control')
         qs = Produto.objects.filter(loja=loja, ativo=True).order_by('nome_venda') if loja else Produto.objects.none()
         self.fields['produto_id'].choices = [('', '— Selecione —')] + [
-            (str(p.id), p.nome_venda) for p in qs
+            (
+                str(p.id),
+                f'{p.nome_venda} · {p.codigo_barras} (#{p.id})' if (p.codigo_barras or '').strip()
+                else f'{p.nome_venda} (#{p.id})',
+            )
+            for p in qs
         ]
-        self.fields['produto_id'].widget.attrs.setdefault('class', 'form-control')
+        self.fields['produto_id'].widget.attrs.setdefault('class', 'form-control fiscal-select-search')
         initial = kwargs.get('initial') or {}
         data0 = getattr(self, 'data', None)
         cfop_ini = (data0.get('natureza_cfop') if data0 else None) or initial.get('natureza_cfop') or initial.get('cfop')
@@ -437,7 +452,12 @@ class EmitirNFeForm(forms.Form):
                 from app_pdv.models import Produto as ProdutoModel
                 prod = ProdutoModel.objects.filter(pk=int(pid_ini), loja=loja).first()
                 if prod:
-                    self.fields['produto_id'].choices.append((str(prod.id), prod.nome_venda))
+                    label = (
+                        f'{prod.nome_venda} · {prod.codigo_barras} (#{prod.id})'
+                        if (prod.codigo_barras or '').strip()
+                        else f'{prod.nome_venda} (#{prod.id})'
+                    )
+                    self.fields['produto_id'].choices.append((str(prod.id), label))
 
     def clean(self):
         cleaned = super().clean()
@@ -867,7 +887,7 @@ def dados_edicao_nfe(doc) -> dict:
     itens_inicial = []
     for it in payload.get('items') or []:
         itens_inicial.append({
-            'produto_id': str(it.get('codigo_produto') or ''),
+            'produto_id': str(it.get('produto_id') or it.get('codigo_produto') or ''),
             'quantidade': str(it.get('quantidade_comercial') or '1'),
             'preco_unitario': str(it.get('valor_unitario_comercial') or ''),
             'valor_desconto': str(it.get('valor_desconto') or '0'),
@@ -875,7 +895,13 @@ def dados_edicao_nfe(doc) -> dict:
         })
     if not itens_inicial:
         itens_inicial.append({
-            'produto_id': str(item.get('codigo_produto') or snap.get('produto_id') or doc.produto_avulso_id or ''),
+            'produto_id': str(
+                item.get('produto_id')
+                or snap.get('produto_id')
+                or doc.produto_avulso_id
+                or item.get('codigo_produto')
+                or ''
+            ),
             'quantidade': str(item.get('quantidade_comercial') or '1'),
             'preco_unitario': str(item.get('valor_unitario_comercial') or ''),
             'valor_desconto': str(item.get('valor_desconto') or '0'),
@@ -899,7 +925,13 @@ def dados_edicao_nfe(doc) -> dict:
         'serie': str(doc.serie or payload.get('serie') or '1'),
         'finalidade_emissao': str(payload.get('finalidade_emissao') or '1'),
         'presenca_comprador': str(payload.get('presenca_comprador') or '1'),
-        'produto_id': str(item.get('codigo_produto') or snap.get('produto_id') or doc.produto_avulso_id or ''),
+        'produto_id': str(
+            item.get('produto_id')
+            or snap.get('produto_id')
+            or doc.produto_avulso_id
+            or item.get('codigo_produto')
+            or ''
+        ),
         'quantidade': item.get('quantidade_comercial') or '1',
         'preco_unitario': item.get('valor_unitario_comercial') or '',
         'valor_desconto': item.get('valor_desconto') or payload.get('valor_desconto') or 0,
@@ -944,7 +976,13 @@ def dados_edicao_avulsa(doc):
     if not itens:
         item = (payload.get('items') or [{}])[0]
         itens.append({
-            'produto_id': str(item.get('codigo_produto') or snap.get('produto_id') or doc.produto_avulso_id or ''),
+            'produto_id': str(
+                item.get('produto_id')
+                or snap.get('produto_id')
+                or doc.produto_avulso_id
+                or item.get('codigo_produto')
+                or ''
+            ),
             'quantidade': str(item.get('quantidade_comercial') or snap.get('quantidade') or '1'),
             'preco_unitario': str(item.get('valor_unitario_comercial') or snap.get('preco_unitario') or ''),
             'valor_desconto': str(item.get('valor_desconto') or payload.get('valor_desconto') or '0'),

@@ -1,0 +1,78 @@
+{% load static %}
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<style>
+  .select2-container--default .select2-selection--single {
+    background-color: #1a1a24;
+    border: 1px solid #444;
+    border-radius: 6px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+  }
+  .select2-container--default .select2-selection--single .select2-selection__rendered {
+    color: #e8e8e8;
+    line-height: 40px;
+    padding-left: 12px;
+  }
+  .select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 40px;
+  }
+  .select2-container--default .select2-selection--single .select2-selection__placeholder {
+    color: #888;
+  }
+  .select2-dropdown {
+    background-color: #1a1a24;
+    border: 1px solid #444;
+    color: #e8e8e8;
+  }
+  .select2-search--dropdown .select2-search__field {
+    background-color: #101018;
+    color: #fff;
+    border: 1px solid #555;
+    border-radius: 4px;
+    padding: 8px;
+  }
+  .select2-results__option {
+    color: #e0e0e0;
+    padding: 8px 12px;
+  }
+  .select2-container--default .select2-results__option--highlighted.select2-results__option--selectable {
+    background-color: #15a0a5;
+    color: #000;
+  }
+  .select2-container--default .select2-results__option--selected {
+    background-color: #2a2a38;
+  }
+  .select2-container { width: 100% !important; }
+</style>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>
+window.fiscalInitSelectSearch = function (selector) {
+  if (!window.jQuery || !jQuery.fn || !jQuery.fn.select2) return;
+  var $els = jQuery(selector || 'select.fiscal-select-search');
+  $els.each(function () {
+    var $el = jQuery(this);
+    if ($el.data('select2')) {
+      $el.select2('destroy');
+    }
+    $el.select2({
+      placeholder: 'Digite para pesquisar o produto…',
+      allowClear: true,
+      width: '100%',
+      language: {
+        noResults: function () { return 'Nenhum produto encontrado'; },
+        searching: function () { return 'Buscando…'; }
+      }
+    });
+  });
+};
+(function () {
+  function boot() { window.fiscalInitSelectSearch(); }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+</script>

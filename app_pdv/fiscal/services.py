@@ -158,16 +158,22 @@ def _nfe_dados_from_payload(payload: dict, produto) -> dict:
 
 def _resolver_produto_documento_nfe(loja, doc: DocumentoFiscal, payload: dict):
     from app_pdv.models import Produto
+    from .produto_fiscal import resolver_produto_do_item_payload
 
     if doc.produto_avulso_id:
         return doc.produto_avulso
     snap = doc.snapshot_tributario or {}
     pid = snap.get('produto_id')
-    items = payload.get('items') or []
-    if not pid and items:
-        pid = items[0].get('codigo_produto')
     if pid:
-        return Produto.objects.filter(pk=int(pid), loja=loja).first()
+        try:
+            prod = Produto.objects.filter(pk=int(pid), loja=loja).first()
+            if prod:
+                return prod
+        except (TypeError, ValueError):
+            pass
+    items = payload.get('items') or []
+    if items:
+        return resolver_produto_do_item_payload(loja, items[0])
     return None
 
 

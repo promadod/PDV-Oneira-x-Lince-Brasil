@@ -43,6 +43,51 @@ def _dec(value) -> float:
     return float(Decimal(str(value)))
 
 
+def codigo_produto_para_xml(produto) -> str:
+    """cProd: código de barras do cadastro, ou id interno se não houver barras."""
+    barras = (getattr(produto, 'codigo_barras', None) or '').strip()
+    if barras:
+        return barras[:60]
+    return str(produto.pk)
+
+
+def codigo_ean_para_xml(produto) -> str:
+    """cEAN/cEANTrib: GTIN válido (8/12/13/14 dígitos) ou SEM GTIN."""
+    barras = (getattr(produto, 'codigo_barras', None) or '').strip()
+    if not barras:
+        return 'SEM GTIN'
+    digitos = ''.join(c for c in barras if c.isdigit())
+    if digitos == barras and len(digitos) in (8, 12, 13, 14):
+        return digitos
+    return 'SEM GTIN'
+
+
+def resolver_produto_do_item_payload(loja, item):
+    """Resolve produto a partir do item do payload (produto_id ou código legado/barras)."""
+    from app_pdv.models import Produto
+
+    if not item:
+        return None
+    pid = item.get('produto_id')
+    if pid not in (None, ''):
+        try:
+            return Produto.objects.filter(pk=int(pid), loja=loja).select_related('dados_fiscais').first()
+        except (TypeError, ValueError):
+            pass
+    codigo = str(item.get('codigo_produto') or '').strip()
+    if not codigo:
+        return None
+    if codigo.isdigit():
+        prod = Produto.objects.filter(pk=int(codigo), loja=loja).select_related('dados_fiscais').first()
+        if prod:
+            return prod
+    return (
+        Produto.objects.filter(loja=loja, codigo_barras=codigo)
+        .select_related('dados_fiscais')
+        .first()
+    )
+
+
 MSG_SEM_PARAMETROS_FISCAIS = (
     'ERRO: cadastre ou importe os parâmetros fiscais para esse produto.'
 )
@@ -432,7 +477,9 @@ def montar_item_focus_json(
     v_bruto = round(qtd * v_unit, 2)
     item = {
         'numero_item': str(numero_item),
-        'codigo_produto': str(produto.pk),
+        'codigo_produto': codigo_produto_para_xml(produto),
+        'produto_id': str(produto.pk),
+        'codigo_ean': codigo_ean_para_xml(produto),
         'codigo_ncm': trib['ncm'],
         'descricao': (produto.nome_venda or getattr(produto, 'nome', ''))[:120],
         'quantidade_comercial': qtd,

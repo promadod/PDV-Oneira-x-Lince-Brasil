@@ -145,9 +145,10 @@ def _item_det(item: dict, *, homologacao: bool, primeiro: bool) -> dict:
     descricao = (item.get('descricao') or 'PRODUTO')[:120]
     if homologacao and primeiro:
         descricao = _HOMOLOG_XPROD
+    ean = str(item.get('codigo_ean') or 'SEM GTIN').strip() or 'SEM GTIN'
     prod = {
         'cProd': str(item.get('codigo_produto') or '1')[:60],
-        'cEAN': 'SEM GTIN',
+        'cEAN': ean[:14],
         'xProd': descricao,
         'NCM': ncm or '00000000',
         'CFOP': ''.join(c for c in str(item.get('cfop') or '5102') if c.isdigit())[:4] or '5102',
@@ -155,7 +156,7 @@ def _item_det(item: dict, *, homologacao: bool, primeiro: bool) -> dict:
         'qCom': qtd,
         'vUnCom': v_unit,
         'vProd': v_prod,
-        'cEANTrib': 'SEM GTIN',
+        'cEANTrib': ean[:14],
         'uTrib': (item.get('unidade_tributavel') or unidade).upper()[:6],
         'qTrib': _num(item.get('quantidade_tributavel'), qtd) or qtd,
         'vUnTrib': _num(item.get('valor_unitario_tributavel'), v_unit),

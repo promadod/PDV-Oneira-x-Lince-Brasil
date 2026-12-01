@@ -289,9 +289,10 @@ def montar_ini_nfe(
         ncm = _digitos(item.get('codigo_ncm')).zfill(8)[:8] or '00000000'
         u_trib = (item.get('unidade_tributavel') or unidade).upper()[:6]
         v_un_trib = item.get('valor_unitario_tributavel')
+        ean = str(item.get('codigo_ean') or 'SEM GTIN').strip() or 'SEM GTIN'
         prod = {
             'cProd': str(item.get('codigo_produto') or i)[:60],
-            'cEAN': 'SEM GTIN',
+            'cEAN': ean[:14],
             'xProd': descricao,
             'NCM': ncm,
             'CFOP': _digitos(item.get('cfop') or '5102')[:4] or '5102',
@@ -299,7 +300,7 @@ def montar_ini_nfe(
             'qCom': _fmt_qtd(qtd),
             'vUnCom': _fmt_money(v_unit),
             'vProd': _fmt_money(bruto),
-            'cEANTrib': 'SEM GTIN',
+            'cEANTrib': ean[:14],
             'uTrib': u_trib,
             'qTrib': _fmt_qtd(item.get('quantidade_tributavel') or qtd),
             'vUnTrib': _fmt_vun(v_un_trib if v_un_trib not in (None, '') else v_unit),
