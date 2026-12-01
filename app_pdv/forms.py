@@ -71,7 +71,9 @@ class ProdutoForm(forms.ModelForm):
         super(ProdutoForm, self).__init__(*args, **kwargs)
 
         if not loja or not (
-            loja.trabalha_com_leitor_codigo_barras or loja.trabalha_com_balanca_granel
+            loja.trabalha_com_leitor_codigo_barras
+            or loja.trabalha_com_balanca_granel
+            or loja.fiscal_habilitado
         ):
             self.fields.pop('codigo_barras', None)
         elif 'codigo_barras' in self.fields:
@@ -79,6 +81,12 @@ class ProdutoForm(forms.ModelForm):
                 self.fields['codigo_barras'].help_text = (
                     f'Granel: digite o mesmo código da balança '
                     f'({loja.balanca_plu_digitos} dígitos). Unidade: EAN do fabricante.'
+                )
+            elif loja.fiscal_habilitado and not (
+                loja.trabalha_com_leitor_codigo_barras or loja.trabalha_com_balanca_granel
+            ):
+                self.fields['codigo_barras'].help_text = (
+                    'Usado no XML da NFC-e/NF-e (cProd). Se vazio, a nota usa o código interno do produto.'
                 )
         if not loja or not loja.permite_venda_completa:
             self.fields.pop('usa_venda_completa', None)
