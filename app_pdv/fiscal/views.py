@@ -461,6 +461,7 @@ def _produtos_avulsa_json(loja):
         {
             'id': p.id,
             'nome': p.nome_venda,
+            'codigo_barras': (p.codigo_barras or '').strip(),
             'preco': str(p.preco_venda or '0'),
             'tem_fiscal': produto_tem_parametros_fiscais(p),
             'url_fiscal': reverse('fiscal_produto_editar', args=[p.id]),

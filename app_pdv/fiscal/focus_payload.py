@@ -339,10 +339,8 @@ def reenriquecer_payload_nfe_reemissao(loja, payload: dict) -> dict:
     Reconstrói itens da NF-e (ICMS monofásico CST 61, combustível, etc.).
     Usado na reemissão para não reenviar JSON antigo com CSOSN 102 (rejeição 960).
     """
-    from app_pdv.models import Produto
-
     from .nfe_catalog import cfop_exige_grupo_combustivel
-    from .produto_fiscal import montar_item_focus_json
+    from .produto_fiscal import montar_item_focus_json, resolver_produto_do_item_payload
 
     p = copy.deepcopy(payload)
     items = p.get('items') or []
@@ -350,12 +348,10 @@ def reenriquecer_payload_nfe_reemissao(loja, payload: dict) -> dict:
         return p
     uf = (p.get('uf_destinatario') or 'RJ')[:2]
     peso_l = _peso_liquido_de_payload(p, items[0])
+
     for idx, item in enumerate(items):
         cfop = ''.join(c for c in str(item.get('cfop') or '') if c.isdigit())[:4]
-        pid = item.get('codigo_produto')
-        produto = None
-        if pid:
-            produto = Produto.objects.filter(pk=int(pid), loja=loja).select_related('dados_fiscais').first()
+        produto = resolver_produto_do_item_payload(loja, item)
         if not produto:
             continue
         qtd = float(item.get('quantidade_comercial') or item.get('quantidade') or 1)

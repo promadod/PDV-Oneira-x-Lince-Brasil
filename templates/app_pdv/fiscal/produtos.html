@@ -2,6 +2,7 @@
 {% block title %}Produtos Fiscais{% endblock %}
 {% block content %}
 {% include 'app_pdv/fiscal/_nav.html' %}
+{% include 'app_pdv/fiscal/_select_search.html' %}
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
     <div>
         <h2 style="margin:0;">Produtos — cadastro fiscal</h2>
@@ -15,7 +16,7 @@
     <div class="fiscal-replicate-bar">
         <div>
             <label for="origem_id">Copiar parâmetros de</label>
-            <select name="origem_id" id="origem_id" class="form-control" required>
+            <select name="origem_id" id="origem_id" class="form-control fiscal-select-search" required>
                 <option value="">— Selecione o produto origem —</option>
                 {% for o in origens_fiscais %}
                 <option value="{{ o.id }}">{{ o.nome_venda }} · NCM {{ o.dados_fiscais.ncm|default:"—" }} · CFOP {{ o.dados_fiscais.cfop_venda|default:"—" }}</option>
