@@ -733,12 +733,22 @@ def lista_vendas(request):
 def detalhes_venda(request, id):
     loja = check_loja(request)
     venda = get_object_or_404(Venda, pk=id, loja=loja)
-    itens = ItemVenda.objects.filter(venda=venda)
+    itens = list(
+        ItemVenda.objects.filter(venda=venda).select_related(
+            'produto', 'produto__item_estoque',
+        )
+    )
+    for item in itens:
+        und = 'UN'
+        if item.produto and item.produto.item_estoque_id:
+            und = (item.produto.item_estoque.unidade_medida or 'UN').upper()
+        item.unidade_nota = und
+        item.valor_total_linha = (item.quantidade * item.preco_unitario).quantize(Decimal('0.01'))
     pagamentos_fiado = venda.pagamentos_fiado.all() if venda.eh_fiado else []
     liquidacoes = list(venda.liquidacoes.all())
     auto_print = request.GET.get('autoprint') == '1' and loja.impressao_automatica
     subtotal_consumo = sum(
-        (item.quantidade * item.preco_unitario for item in itens),
+        (item.valor_total_linha for item in itens),
         Decimal('0'),
     )
     info_pagamento_dinheiro = None
