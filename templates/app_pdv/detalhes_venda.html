@@ -36,7 +36,13 @@
     .nota-fiscal .nota-itens-cabecalho td {
         font-weight: 700;
         padding-bottom: 4px !important;
+        font-size: 11px;
     }
+    .nota-fiscal table.nota-itens-table .col-item { width: 34%; text-align: left; }
+    .nota-fiscal table.nota-itens-table .col-qtd { width: 16%; text-align: right; white-space: nowrap; }
+    .nota-fiscal table.nota-itens-table .col-und { width: 12%; text-align: center; white-space: nowrap; }
+    .nota-fiscal table.nota-itens-table .col-vu { width: 19%; text-align: right; white-space: nowrap; }
+    .nota-fiscal table.nota-itens-table .col-vt { width: 19%; text-align: right; white-space: nowrap; }
     .nota-separador {
         display: block;
         width: calc(100% + 20px);
@@ -123,7 +129,9 @@
             background: #fff !important;
             color: #000 !important;
             border: none !important;
+            font-size: 11px !important;
         }
+        .nota-fiscal .nota-itens-cabecalho td { font-size: 10px !important; }
         .nota-separador {
             color: #000 !important;
             width: calc(100% + 20px) !important;
@@ -237,22 +245,28 @@
     <table class="nota-itens-table" style="width: 100%; border-collapse: collapse;">
         <tbody>
             <tr class="nota-itens-cabecalho">
-                <td style="text-align: left;">Item</td>
-                <td style="text-align: center;">Qtd</td>
-                <td style="text-align: right;">Val</td>
+                <td class="col-item">Item</td>
+                <td class="col-qtd">Qtde</td>
+                <td class="col-und">Und</td>
+                <td class="col-vu">Vl Unit</td>
+                <td class="col-vt">Vl Total</td>
             </tr>
             {% for item in itens %}
             <tr>
-                <td>{{ item.produto.nome_venda }}</td>
-                <td style="text-align: center;">
-                    {% if item.produto.item_estoque.unidade_medida == 'UN' %}
-                        {{ item.quantidade|floatformat:0 }}
+                <td class="col-item">{{ item.produto.nome_venda }}</td>
+                <td class="col-qtd">
+                    {% if item.unidade_nota == 'UN' %}
+                        {{ item.quantidade|floatformat:2 }}
                     {% else %}
                         {{ item.quantidade|floatformat:3 }}
                     {% endif %}
                 </td>
-                <td style="text-align: right;">
+                <td class="col-und">{{ item.unidade_nota }}</td>
+                <td class="col-vu">
                     {% if venda.eh_cortesia or venda.eh_avaria %}0,00{% else %}{{ item.preco_unitario }}{% endif %}
+                </td>
+                <td class="col-vt">
+                    {% if venda.eh_cortesia or venda.eh_avaria %}0,00{% else %}{{ item.valor_total_linha }}{% endif %}
                 </td>
             </tr>
             {% endfor %}
