@@ -255,6 +255,13 @@ class Loja(models.Model):
                    "descontam o meio (Pix/Dinheiro etc.) no caixa do dia.",
     )
 
+    permite_estoque_negativo = models.BooleanField(
+        default=False,
+        verbose_name="Permitir venda com estoque negativo?",
+        help_text="Ativo: permite vender sem estoque disponível (estoque pode ficar negativo). "
+                   "Use em lojas que não fazem controle de estoque.",
+    )
+
     conferencia_dinheiro_habilitada = models.BooleanField(
         default=True,
         verbose_name="Conferência de pagamento em dinheiro?",
@@ -652,6 +659,8 @@ def produtos_disponiveis_pdv(loja):
     qs = Produto.objects.filter(loja=loja).select_related('item_estoque').prefetch_related(
         'componentes_kit__item_estoque'
     )
+    if getattr(loja, 'permite_estoque_negativo', False):
+        return qs
     if loja.controla_vasilhame_vazio:
         base = qs.filter(
             Q(eh_kit=True) |
@@ -690,6 +699,16 @@ def produto_baixa_apenas_vasilhame_vazio(produto):
 
 def validar_estoque_item_venda(loja, produto, quantidade_vendida, venda_completa=False):
     """Retorna mensagem de erro se não houver estoque; None se OK."""
+    if getattr(loja, 'permite_estoque_negativo', False):
+        if produto.eh_kit:
+            componentes = list(produto.componentes_kit.all())
+            if not componentes:
+                return f'Kit "{produto.nome_venda}" não possui componentes cadastrados.'
+            return None
+        if not produto.item_estoque_id:
+            return f'Produto "{produto.nome_venda}" sem item de estoque vinculado.'
+        return None
+
     if produto.eh_kit:
         return validar_estoque_kit(produto, quantidade_vendida)
 

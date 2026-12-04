@@ -1016,6 +1016,7 @@ def _context_tela_vendas(loja, produtos, clientes, request=None, **extra):
         'permite_pagamento_dividido': loja.permite_pagamento_dividido,
         'controla_vasilhame_vazio': loja.controla_vasilhame_vazio,
         'permite_venda_completa': loja.permite_venda_completa,
+        'permite_estoque_negativo': bool(getattr(loja, 'permite_estoque_negativo', False)),
         'fidelidade_ativa': loja.fidelidade_ativa,
         'estoque_diario': estoque_diario_ativo(loja),
         'trabalha_com_entregas': loja.trabalha_com_entregas,

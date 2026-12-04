@@ -2,8 +2,50 @@
 {% block title %}Documento {{ doc.ref }}{% endblock %}
 {% block content %}
 {% include 'app_pdv/fiscal/_nav.html' %}
+<style>
+.fiscal-doc-card { position: relative; }
+.fiscal-doc-print {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(21, 160, 165, 0.18);
+    border: 1px solid rgba(3, 218, 198, 0.45);
+    color: #03dac6;
+    text-decoration: none;
+    font-size: 1.15rem;
+    transition: background 0.15s, transform 0.15s;
+}
+.fiscal-doc-print:hover {
+    background: rgba(3, 218, 198, 0.28);
+    color: #fff;
+    transform: scale(1.04);
+}
+.fiscal-doc-print.is-disabled {
+    opacity: 0.35;
+    pointer-events: none;
+}
+</style>
 <h2>{{ doc.get_tipo_display }} — {{ doc.numero|default:doc.ref }}</h2>
-<div class="card" style="margin-bottom:16px;">
+<div class="card fiscal-doc-card" style="margin-bottom:16px; padding-right:64px;">
+    {% if doc.url_pdf or doc.caminho_pdf or doc.chave_acesso %}
+    <a class="fiscal-doc-print"
+       href="{% url 'fiscal_documento_arquivo' doc.id 'pdf' %}"
+       target="_blank"
+       rel="noopener"
+       title="Imprimir DANFE"
+       aria-label="Imprimir DANFE"
+       onclick="return imprimirDanfe(this.href);">
+        <i class="fas fa-print" aria-hidden="true"></i>
+    </a>
+    {% else %}
+    <span class="fiscal-doc-print is-disabled" title="DANFE indisponível"><i class="fas fa-print"></i></span>
+    {% endif %}
     <p><strong>Status:</strong> {{ doc.get_status_display }}</p>
     <p><strong>Chave:</strong> {{ doc.chave_acesso|default:"—" }}</p>
     <p><strong>Protocolo:</strong> {{ doc.protocolo|default:"—" }}</p>
@@ -48,4 +90,25 @@
 </div>
 {% endif %}
 {% endif %}
+<script>
+function imprimirDanfe(url) {
+    var w = window.open(url, '_blank');
+    if (!w) {
+        alert('Permita pop-ups para imprimir o DANFE.');
+        return true;
+    }
+    var tentou = false;
+    function tentarImprimir() {
+        if (tentou) return;
+        tentou = true;
+        try { w.focus(); w.print(); } catch (e) {}
+    }
+    w.addEventListener('load', function () {
+        setTimeout(tentarImprimir, 400);
+    });
+    // PDF inline pode não disparar load em alguns browsers
+    setTimeout(tentarImprimir, 1800);
+    return false;
+}
+</script>
 {% endblock %}

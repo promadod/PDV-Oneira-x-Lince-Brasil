@@ -730,6 +730,12 @@ class EmitirLoteForm(forms.Form):
         initial=True,
         label='Pular vendas que já possuem documento autorizado ou em processamento',
     )
+    pular_vendas_dinheiro = forms.BooleanField(
+        required=False,
+        initial=False,
+        label='Pular vendas feitas em dinheiro',
+        help_text='Lista apenas vendas em Pix, cartão e outros meios — exclui vendas pagas em dinheiro.',
+    )
 
     def clean(self):
         cleaned = super().clean()

@@ -735,6 +735,7 @@
     const TAXA_SERVICO_PADRAO = parseFloat("{{ taxa_servico_pct|default:10|stringformat:'.2f' }}") || 10;
     const TAXA_PADRAO_LOJA = parseFloat("{{ taxa_padrao|default_if_none:0|stringformat:'.2f' }}") || 0;
     const USA_FIADO = {{ usa_fiado|yesno:"true,false" }};
+    const PERMITE_ESTOQUE_NEGATIVO = {{ permite_estoque_negativo|yesno:"true,false" }};
     let caixaAbertoPdv = {{ caixa_aberto|yesno:"true,false" }};
     const LEITOR_CODIGO_BARRAS = {{ leitor_codigo_barras|yesno:"true,false" }};
     const BALANCA_CFG = {{ balanca_config_json|safe|default:"{}" }};
@@ -1003,7 +1004,7 @@
         if (isNaN(qtd) || qtd <= 0) { alert('Quantidade inválida!'); return false; }
 
         const vendaCompleta = produtoUsaVendaCompleta(option);
-        if (option) {
+        if (option && !PERMITE_ESTOQUE_NEGATIVO) {
             const ehKit = option.getAttribute('data-eh-kit') === '1';
             const vendeVazio = option.getAttribute('data-vende-vazio') === '1';
             const qtdBaixa = parseFloat(option.getAttribute('data-qtd-baixa') || '1');
