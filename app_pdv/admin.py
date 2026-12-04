@@ -145,15 +145,16 @@ class LojaAdmin(admin.ModelAdmin):
     list_display = (
         'id', 'nome', 'segmento', 'loja_piloto', 'gerente', 'ativo', 'fiscal_habilitado',
         'usa_fiado', 'permite_pagamento_dividido', 'controla_vasilhame_vazio', 'estoque_diario',
-        'gerencia_pagamento_mercadorias', 'conferencia_dinheiro_habilitada', 'monitorar_entrega',
-        'trabalha_com_entregas', 'trabalha_com_leitor_codigo_barras', 'trabalha_com_balanca_granel',
-        'impressao_automatica', 'data_criacao',
+        'permite_estoque_negativo', 'gerencia_pagamento_mercadorias', 'conferencia_dinheiro_habilitada',
+        'monitorar_entrega', 'trabalha_com_entregas', 'trabalha_com_leitor_codigo_barras',
+        'trabalha_com_balanca_granel', 'impressao_automatica', 'data_criacao',
     )
     list_filter = (
         'ativo', 'segmento', 'loja_piloto', 'fiscal_habilitado', 'monitorar_entrega',
         'trabalha_com_entregas', 'trabalha_com_leitor_codigo_barras', 'trabalha_com_balanca_granel',
         'impressao_automatica', 'usa_fiado', 'permite_pagamento_dividido', 'controla_vasilhame_vazio',
-        'estoque_diario', 'gerencia_pagamento_mercadorias', 'conferencia_dinheiro_habilitada',
+        'estoque_diario', 'permite_estoque_negativo', 'gerencia_pagamento_mercadorias',
+        'conferencia_dinheiro_habilitada',
     )
     fieldsets = (
         (None, {
@@ -182,8 +183,16 @@ class LojaAdmin(admin.ModelAdmin):
             'description': 'Taxa de serviço só vale com "Trabalha com entregas" desmarcado.',
         }),
         ('Depósito / Fiado', {
-            'fields': ('usa_fiado', 'permite_pagamento_dividido', 'controla_vasilhame_vazio', 'estoque_diario', 'permite_venda_completa', 'divide_produtos_por_grupos', 'gerencia_pagamento_mercadorias'),
-            'description': 'Habilite fiado para venda a prazo. Estoque diário exige controle de vasilhame ativo. CMV controla pagamentos de compras consignadas.',
+            'fields': (
+                'usa_fiado', 'permite_pagamento_dividido', 'controla_vasilhame_vazio',
+                'estoque_diario', 'permite_venda_completa', 'permite_estoque_negativo',
+                'divide_produtos_por_grupos', 'gerencia_pagamento_mercadorias',
+            ),
+            'description': (
+                'Habilite fiado para venda a prazo. Estoque diário exige controle de vasilhame ativo. '
+                'CMV controla pagamentos de compras consignadas. '
+                'Estoque negativo: vende sem precisar abastecer (lojas sem controle de estoque).'
+            ),
         }),
         ('Fidelidade', {
             'fields': ('fidelidade_ativa', 'fidelidade_tipo_meta', 'fidelidade_meta', 'fidelidade_desconto_pct'),

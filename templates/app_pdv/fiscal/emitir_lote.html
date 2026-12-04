@@ -47,6 +47,10 @@
                     {{ form.pular_ja_emitidas }}
                     <label for="{{ form.pular_ja_emitidas.id_for_label }}">{{ form.pular_ja_emitidas.label }}</label>
                 </div>
+                <div style="grid-column:1/-1;" class="fiscal-check-row">
+                    {{ form.pular_vendas_dinheiro }}
+                    <label for="{{ form.pular_vendas_dinheiro.id_for_label }}">{{ form.pular_vendas_dinheiro.label }}</label>
+                </div>
             </div>
             {% if form.non_field_errors %}
             <div style="color:#cf6679;margin-top:12px;">{{ form.non_field_errors }}</div>

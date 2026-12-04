@@ -919,6 +919,7 @@ def fiscal_emitir_lote(request):
                 data_ate=form.cleaned_data.get('data_ate'),
                 venda_ids=form.cleaned_data.get('venda_ids_parsed'),
                 pular_ja_emitidas=form.cleaned_data.get('pular_ja_emitidas', True),
+                pular_vendas_dinheiro=form.cleaned_data.get('pular_vendas_dinheiro', False),
                 limite=limite,
             )
             if not preview_vendas:

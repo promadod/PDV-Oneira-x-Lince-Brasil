@@ -941,6 +941,18 @@ def venda_ja_tem_documento_tipo(venda, tipo: str) -> bool:
     ).exists()
 
 
+def venda_foi_em_dinheiro(venda) -> bool:
+    """True quando a venda foi liquidada em dinheiro (meio único ou só parcelas em dinheiro)."""
+    meio = (getattr(venda, 'meio_liquidacao', None) or '').upper()
+    if meio == 'DINHEIRO':
+        return True
+    liqs = list(venda.liquidacoes.all()) if hasattr(venda, 'liquidacoes') else []
+    if liqs:
+        return all((l.meio_liquidacao or '').upper() == 'DINHEIRO' for l in liqs)
+    forma = (getattr(venda, 'forma_pagamento', None) or '').upper()
+    return forma == 'DINHEIRO'
+
+
 def buscar_vendas_elegiveis_lote(
     loja,
     *,
@@ -949,6 +961,7 @@ def buscar_vendas_elegiveis_lote(
     data_ate=None,
     venda_ids=None,
     pular_ja_emitidas=True,
+    pular_vendas_dinheiro=False,
     limite=LOTE_EMISSAO_MAX_VENDAS,
 ):
     """Vendas finalizadas, com itens, opcionalmente sem documento do mesmo tipo."""
@@ -962,7 +975,7 @@ def buscar_vendas_elegiveis_lote(
         qs = qs.filter(data_venda__date__lte=data_ate)
     if venda_ids:
         qs = qs.filter(pk__in=venda_ids)
-    qs = qs.order_by('data_venda', 'id')
+    qs = qs.prefetch_related('liquidacoes').order_by('data_venda', 'id')
     elegiveis = []
     for venda in qs[: limite * 3]:
         if len(elegiveis) >= limite:
@@ -970,6 +983,8 @@ def buscar_vendas_elegiveis_lote(
         if not ItemVenda.objects.filter(venda=venda).exists():
             continue
         if pular_ja_emitidas and venda_ja_tem_documento_tipo(venda, tipo):
+            continue
+        if pular_vendas_dinheiro and venda_foi_em_dinheiro(venda):
             continue
         elegiveis.append(venda)
     return elegiveis
