@@ -121,9 +121,9 @@ class LojaAdminForm(forms.ModelForm):
         required=False,
         label='Importar produtos / parâmetros fiscais de',
         help_text=(
-            'Opcional. Ao salvar uma loja nova, abre a tela para escolher quais produtos '
-            'copiar da loja piloto (com CFOP, NCM etc. se existirem). CNPJ e certificado '
-            'não são importados. Deixe em branco para cadastro normal.'
+            'Opcional. Ao salvar (loja nova ou já existente), abre a tela para escolher quais '
+            'produtos copiar da loja piloto (com CFOP, NCM etc. se existirem). CNPJ e certificado '
+            'não são importados. Deixe em branco para não importar agora.'
         ),
     )
 
@@ -133,10 +133,11 @@ class LojaAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['importar_de_piloto'].choices = opcoes_loja_piloto()
+        choices = opcoes_loja_piloto()
         if self.instance and self.instance.pk:
-            self.fields['importar_de_piloto'].widget = forms.HiddenInput()
-            self.fields['importar_de_piloto'].required = False
+            pk = str(self.instance.pk)
+            choices = [(valor, rotulo) for valor, rotulo in choices if valor != pk]
+        self.fields['importar_de_piloto'].choices = choices
 
 
 @admin.register(Loja)
@@ -164,8 +165,8 @@ class LojaAdmin(admin.ModelAdmin):
                 'fiscal_habilitado', 'assistente_habilitado',
             ),
             'description': (
-                'Segmento + loja piloto: ao criar, você pode importar produtos e parâmetros '
-                'fiscais de uma loja piloto do mesmo segmento. Cadastro fiscal (CNPJ/certificado) '
+                'Segmento + loja piloto: na criação ou edição, você pode importar produtos e '
+                'parâmetros fiscais de uma loja piloto. Cadastro fiscal (CNPJ/certificado) '
                 'permanece manual.'
             ),
         }),
@@ -215,41 +216,48 @@ class LojaAdmin(admin.ModelAdmin):
         ]
         return custom + urls
 
-    def get_fieldsets(self, request, obj=None):
-        fieldsets = super().get_fieldsets(request, obj)
-        if obj is not None:
-            # Select de importação só no cadastro de loja nova.
-            ajustados = []
-            for name, opts in fieldsets:
-                fields = tuple(f for f in opts.get('fields', ()) if f != 'importar_de_piloto')
-                ajustados.append((name, {**opts, 'fields': fields}))
-            return ajustados
-        return fieldsets
-
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
-        if change:
-            return
-        from .loja_usuario import SENHA_PADRAO_NOVA_LOJA
-        user = getattr(obj, '_usuario_padrao', None)
-        if user:
-            self.message_user(
-                request,
-                f'Usuário "{user.username}" criado para esta loja '
-                f'(senha padrão: {SENHA_PADRAO_NOVA_LOJA}). Oriente a troca no primeiro acesso.',
+        if not change:
+            from .loja_usuario import SENHA_PADRAO_NOVA_LOJA
+            user = getattr(obj, '_usuario_padrao', None)
+            if user:
+                self.message_user(
+                    request,
+                    f'Usuário "{user.username}" criado para esta loja '
+                    f'(senha padrão: {SENHA_PADRAO_NOVA_LOJA}). Oriente a troca no primeiro acesso.',
+                )
+            # Loja nova: select explícito ou piloto padrão do segmento.
+            piloto_id = resolver_loja_piloto_id(
+                segmento=getattr(obj, 'segmento', '') or '',
+                loja_piloto_id=form.cleaned_data.get('importar_de_piloto') if form else None,
             )
-        piloto_id = resolver_loja_piloto_id(
-            segmento=getattr(obj, 'segmento', '') or '',
-            loja_piloto_id=form.cleaned_data.get('importar_de_piloto') if form else None,
-        )
+        else:
+            # Loja existente: só importa se o usuário escolher uma piloto no select
+            # (não aplica fallback automático do segmento a cada salvamento).
+            piloto_id = resolver_loja_piloto_id(
+                loja_piloto_id=form.cleaned_data.get('importar_de_piloto') if form else None,
+            )
         obj._piloto_import_id = piloto_id
 
-    def response_add(self, request, obj, post_url_continue=None):
+    def _redirect_importacao_piloto(self, request, obj):
         piloto_id = getattr(obj, '_piloto_import_id', None)
         if piloto_id and request.user.is_superuser:
             url = reverse('admin:app_pdv_loja_importar_produtos_piloto')
             return redirect(f'{url}?loja={obj.pk}&piloto={piloto_id}')
+        return None
+
+    def response_add(self, request, obj, post_url_continue=None):
+        redirecionar = self._redirect_importacao_piloto(request, obj)
+        if redirecionar is not None:
+            return redirecionar
         return super().response_add(request, obj, post_url_continue=post_url_continue)
+
+    def response_change(self, request, obj):
+        redirecionar = self._redirect_importacao_piloto(request, obj)
+        if redirecionar is not None:
+            return redirecionar
+        return super().response_change(request, obj)
 
     def importar_produtos_piloto_view(self, request):
         if not request.user.is_superuser:

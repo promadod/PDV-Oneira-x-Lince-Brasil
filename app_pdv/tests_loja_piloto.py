@@ -143,3 +143,78 @@ class AdminImportarPilotoFlowTests(TestCase):
         self.assertTrue(Produto.objects.filter(loja=destino, nome_venda='Gás P45').exists())
         novo = Produto.objects.get(loja=destino, nome_venda='Gás P45')
         self.assertEqual(novo.dados_fiscais.ncm, '27111910')
+
+    def _payload_loja(self, **extras):
+        payload = {
+            'nome': 'Loja Existente',
+            'gerente': self.admin.id,
+            'segmento': 'revenda_gas',
+            'importar_de_piloto': '',
+            'ativo': 'on',
+            'loja_aberta': 'on',
+            'taxa_entrega_app': '5.00',
+            'taxa_entrega_pdv': '0.00',
+            'status_assinatura': 'ATIVO',
+            'valor_mensalidade': '99.90',
+            'dias_tolerancia': '3',
+            'taxa_servico_pct': '10.00',
+            'balanca_ean_prefixo': '2',
+            'balanca_plu_digitos': '6',
+            'balanca_ean_variavel': 'PESO',
+            'fidelidade_tipo_meta': 'PRODUTOS',
+            'fidelidade_meta': '10',
+            'fidelidade_desconto_pct': '5.00',
+            'campanha_desconto_pct': '10.00',
+            'conferencia_dinheiro_habilitada': 'on',
+            'monitorar_entrega': 'on',
+            'trabalha_com_entregas': 'on',
+            '_save': 'Salvar',
+        }
+        payload.update(extras)
+        return payload
+
+    def test_editar_loja_exibe_select_importacao(self):
+        destino = Loja.objects.create(
+            nome='Loja Sem Import', segmento='revenda_gas', gerente=self.admin,
+        )
+        url = reverse('admin:app_pdv_loja_change', args=[destino.pk])
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Importar produtos / parâmetros fiscais de')
+        self.assertContains(resp, 'id_importar_de_piloto')
+
+    def test_editar_loja_com_piloto_redireciona_para_importacao(self):
+        destino = Loja.objects.create(
+            nome='Loja Existente', segmento='revenda_gas', gerente=self.admin,
+        )
+        url = reverse('admin:app_pdv_loja_change', args=[destino.pk])
+        resp = self.client.post(
+            url,
+            self._payload_loja(
+                nome='Loja Existente',
+                importar_de_piloto=str(self.piloto.id),
+            ),
+        )
+        if resp.status_code != 302:
+            form = resp.context.get('adminform').form if resp.context else None
+            self.fail(
+                f'Admin change falhou ({resp.status_code}): '
+                f'{getattr(form, "errors", resp.content[:500])}'
+            )
+        self.assertIn('importar-produtos-piloto', resp.url)
+        self.assertIn(f'loja={destino.id}', resp.url)
+        self.assertIn(f'piloto={self.piloto.id}', resp.url)
+
+    def test_editar_loja_sem_piloto_nao_redireciona(self):
+        destino = Loja.objects.create(
+            nome='Loja Existente', segmento='revenda_gas', gerente=self.admin,
+        )
+        url = reverse('admin:app_pdv_loja_change', args=[destino.pk])
+        resp = self.client.post(url, self._payload_loja(nome='Loja Existente'))
+        if resp.status_code != 302:
+            form = resp.context.get('adminform').form if resp.context else None
+            self.fail(
+                f'Admin change falhou ({resp.status_code}): '
+                f'{getattr(form, "errors", resp.content[:500])}'
+            )
+        self.assertNotIn('importar-produtos-piloto', resp.url)
