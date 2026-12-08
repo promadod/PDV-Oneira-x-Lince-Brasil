@@ -40,10 +40,22 @@
             <a href="{% url 'fiscal_focus' %}" style="color:#03dac6;">Integração API fiscal</a>.
         </p>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-            <div><label>CSC ID (NFC-e)</label>{{ form.csc_id }}</div>
-            <div><label>CSC Token</label>{{ form.csc_token }}</div>
+            <div>
+                <label>CSC ID (NFC-e)</label>{{ form.csc_id }}
+                {% if form.csc_id.help_text %}<small style="color:#888;">{{ form.csc_id.help_text }}</small>{% endif %}
+                {% if form.csc_id.errors %}<div style="color:#cf6679;">{{ form.csc_id.errors }}</div>{% endif %}
+            </div>
+            <div>
+                <label>CSC Token</label>{{ form.csc_token }}
+                {% if form.csc_token.help_text %}<small style="color:#888;">{{ form.csc_token.help_text }}</small>{% endif %}
+                {% if form.csc_token.errors %}<div style="color:#cf6679;">{{ form.csc_token.errors }}</div>{% endif %}
+            </div>
             <div><label>E-mail XML/DANFE</label>{{ form.email_envio_xml }}</div>
         </div>
+        <p style="color:#ffb86c;font-size:0.85em;margin-top:10px;">
+            SEFAZ 462 = CSC não cadastrado para este CNPJ/ambiente. Use o CSC do portal da SEFAZ
+            da própria empresa (não copie de outra loja). Homologação ≠ produção.
+        </p>
         <p style="color:#888;font-size:0.85em;margin-top:10px;">Status certificado: <strong>{{ fiscal_config.certificado_status }}</strong>
             {% if fiscal_config.certificado_validade %} · validade {{ fiscal_config.certificado_validade|date:"d/m/Y" }}{% endif %}
         </p>
