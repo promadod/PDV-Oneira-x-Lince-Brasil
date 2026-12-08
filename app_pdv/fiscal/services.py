@@ -282,6 +282,21 @@ def _mensagem_acbr_api_amigavel(exc, cfg: FiscalConfig) -> str:
     return raw
 
 
+def _mensagem_sefaz_amigavel(status_sefaz: str, mensagem: str) -> str:
+    """Complementa rejeições frequentes com orientação de cadastro."""
+    raw = (mensagem or '').strip()
+    codigo = str(status_sefaz or '').strip()
+    baixo = raw.lower()
+    if codigo == '462' or 'codigo identificador do csc' in baixo or 'idcsc' in baixo.replace(' ', ''):
+        return (
+            f'{raw} '
+            'O CSC ID/Token desta loja não está cadastrado na SEFAZ para este CNPJ/ambiente. '
+            'Em Config. Fiscal, informe o CSC emitido no portal da SEFAZ para o CNPJ da loja '
+            '(homologação e produção têm CSC diferentes). Não use CSC de outra empresa.'
+        )[:500]
+    return raw[:500] if raw else raw
+
+
 def _reservar_proximo_numero(cfg: FiscalConfig, tipo: str) -> tuple[FiscalConfig, int, int]:
     """Consome o próximo número ANTES do envio à SEFAZ.
 
@@ -783,7 +798,8 @@ def _aplicar_retorno_focus(doc: DocumentoFiscal, retorno: dict):
     doc.chave_acesso = str(retorno.get('chave_nfe') or retorno.get('chave') or doc.chave_acesso or '')
     doc.protocolo = str(retorno.get('protocolo') or doc.protocolo or '')
     doc.status_sefaz = str(retorno.get('status_sefaz') or '')
-    doc.mensagem_sefaz = str(retorno.get('mensagem_sefaz') or retorno.get('mensagem') or '')
+    msg_bruta = str(retorno.get('mensagem_sefaz') or retorno.get('mensagem') or '')
+    doc.mensagem_sefaz = _mensagem_sefaz_amigavel(doc.status_sefaz, msg_bruta)
     from .focus_arquivos import resolver_url_arquivo_focus
 
     cfg = get_or_create_config(doc.loja)

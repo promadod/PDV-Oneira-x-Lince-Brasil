@@ -38,6 +38,39 @@ class FiscalConfigForm(forms.ModelForm):
                 field.widget.attrs.setdefault('class', 'form-check-input')
             else:
                 field.widget.attrs.setdefault('class', 'form-control')
+        self.fields['csc_id'].help_text = (
+            'IdCSC da SEFAZ para este CNPJ (ex.: 000001). Homologação e produção são diferentes.'
+        )
+        self.fields['csc_token'].help_text = (
+            'Token CSC do portal da SEFAZ deste CNPJ. Nunca copie de outra loja/empresa.'
+        )
+
+    def clean(self):
+        cleaned = super().clean()
+        token = (cleaned.get('csc_token') or '').strip()
+        if not token or not self.instance:
+            return cleaned
+        cnpj_atual = ''.join(
+            ch for ch in str(cleaned.get('cnpj') or getattr(self.instance, 'cnpj', '') or '') if ch.isdigit()
+        )
+        conflito = (
+            FiscalConfig.objects.exclude(pk=self.instance.pk)
+            .filter(csc_token=token)
+            .exclude(cnpj='')
+            .first()
+        )
+        if conflito:
+            cnpj_outro = ''.join(ch for ch in str(conflito.cnpj or '') if ch.isdigit())
+            if cnpj_outro and cnpj_atual and cnpj_outro != cnpj_atual:
+                self.add_error(
+                    'csc_token',
+                    (
+                        f'Este CSC Token já está cadastrado em outra loja '
+                        f'(CNPJ {conflito.cnpj}). O CSC é exclusivo por CNPJ na SEFAZ '
+                        f'— cadastre o token correto desta empresa.'
+                    ),
+                )
+        return cleaned
 
 
 class RegraTributariaForm(forms.ModelForm):
