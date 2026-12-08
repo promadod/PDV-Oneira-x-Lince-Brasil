@@ -104,6 +104,7 @@ def fiscal_hub(request):
         {'titulo': 'Emissão em lote', 'desc': 'Vendas PDV ou lote avulso por produto', 'url': 'fiscal_emitir_lote', 'icone': 'fa-layer-group', 'tela': 'lote'},
         {'titulo': 'Emissão avulsa', 'desc': 'NFC-e por produto (sem venda PDV)', 'url': 'fiscal_emitir_avulsa', 'icone': 'fa-box-open', 'tela': 'avulsa'},
         {'titulo': 'NF-e completa', 'desc': 'Modelo 55 com destinatário', 'url': 'fiscal_emitir_nfe', 'icone': 'fa-file-invoice', 'tela': 'nfe'},
+        {'titulo': 'Cadastro NF-e', 'desc': 'Destinatários, transportador e volumes para importar', 'url': 'fiscal_cadastro', 'icone': 'fa-address-card', 'tela': 'nfe'},
         {'titulo': 'Contabilidade', 'desc': 'ZIP XML/PDF, e-mail e WhatsApp', 'url': 'fiscal_contabilidade', 'icone': 'fa-balance-scale', 'tela': 'contabilidade'},
         {'titulo': 'Relatórios fiscais', 'desc': 'Compras, documentos, vendas, SPED/Sintegra', 'url': 'fiscal_relatorios', 'icone': 'fa-chart-bar', 'tela': 'relatorios'},
         {'titulo': '6. Cancelamento / CC-e / Inutilização', 'desc': 'Ciclo de vida legal das notas', 'url': 'fiscal_inutilizacao', 'icone': 'fa-ban', 'tela': 'inutilizacao'},
@@ -468,6 +469,7 @@ def fiscal_produto_editar(request, produto_id):
 
 
 def _produtos_avulsa_json(loja):
+    from .nfe_cadastro import tipo_botijao_do_produto
     from .produto_fiscal import produto_tem_parametros_fiscais
 
     qs = Produto.objects.filter(loja=loja, ativo=True).select_related('dados_fiscais').order_by('nome_venda')
@@ -479,6 +481,7 @@ def _produtos_avulsa_json(loja):
             'preco': str(p.preco_venda or '0'),
             'tem_fiscal': produto_tem_parametros_fiscais(p),
             'url_fiscal': reverse('fiscal_produto_editar', args=[p.id]),
+            'tipo_botijao': tipo_botijao_do_produto(p),
         }
         for p in qs
     ]
@@ -673,9 +676,27 @@ def _nfe_dados_do_form(form, loja):
         'complemento': form.cleaned_data.get('complemento') or '',
         'bairro': form.cleaned_data['bairro'],
         'valor_frete': float(form.cleaned_data.get('valor_frete') or 0),
+        'valor_ipi': float(form.cleaned_data.get('valor_ipi') or 0),
+        'valor_seguro': float(form.cleaned_data.get('valor_seguro') or 0),
+        'valor_outras_despesas_nota': float(form.cleaned_data.get('valor_outras_despesas') or 0),
         'quantidade_volumes': int(form.cleaned_data.get('quantidade_volumes') or 0),
         'peso_bruto': float(form.cleaned_data.get('peso_bruto') or 0),
         'peso_liquido': float(form.cleaned_data.get('peso_liquido') or 0),
+        'especie_volumes': (form.cleaned_data.get('especie_volumes') or '').strip(),
+        'marca_volumes': (form.cleaned_data.get('marca_volumes') or '').strip(),
+        'numeracao_volumes': (form.cleaned_data.get('numeracao_volumes') or '').strip(),
+        'transportador': {
+            'nome': (form.cleaned_data.get('transportador_nome') or '').strip(),
+            'cnpj': (form.cleaned_data.get('transportador_cnpj') or '').strip(),
+            'cpf': (form.cleaned_data.get('transportador_cpf') or '').strip(),
+            'inscricao_estadual': (form.cleaned_data.get('transportador_ie') or '').strip(),
+            'endereco': (form.cleaned_data.get('transportador_endereco') or '').strip(),
+            'municipio': (form.cleaned_data.get('transportador_municipio') or '').strip(),
+            'uf': (form.cleaned_data.get('transportador_uf') or '').strip().upper()[:2],
+            'placa': (form.cleaned_data.get('placa_veiculo') or '').strip().upper(),
+            'uf_veiculo': (form.cleaned_data.get('uf_veiculo') or '').strip().upper()[:2],
+            'codigo_antt': (form.cleaned_data.get('codigo_antt') or '').strip(),
+        },
         'municipio': form.cleaned_data['municipio'],
         'uf': form.cleaned_data['uf'],
         'cep': form.cleaned_data['cep'],
@@ -1289,7 +1310,221 @@ def fiscal_natureza_criar(request):
         'cfop': obj.cfop,
         'descricao': obj.descricao,
         'label': f'{obj.cfop} — {obj.descricao}',
+        'id': obj.id,
+        'tributacao': obj.tributacao,
     })
+
+
+_CADASTRO_TIPOS = ('destinatario', 'transportador', 'volumes', 'totais', 'natureza')
+
+
+def _cadastro_model(tipo: str):
+    from .models import (
+        NaturezaOperacaoFiscal,
+        NfeCadastroDestinatario,
+        NfeCadastroTotais,
+        NfeCadastroTransportador,
+        NfeCadastroVolumes,
+    )
+    return {
+        'destinatario': NfeCadastroDestinatario,
+        'transportador': NfeCadastroTransportador,
+        'volumes': NfeCadastroVolumes,
+        'totais': NfeCadastroTotais,
+        'natureza': NaturezaOperacaoFiscal,
+    }.get(tipo)
+
+
+def _cadastro_salvar(loja, tipo: str, data: dict, *, obj=None):
+    from decimal import Decimal, InvalidOperation
+
+    from .nfe_cadastro import (
+        destinatario_to_dict,
+        totais_to_dict,
+        transportador_to_dict,
+        volumes_to_dict,
+    )
+    from .natureza_service import criar_natureza_loja
+
+    def _dec(chave, default='0'):
+        raw = str(data.get(chave) if data.get(chave) not in (None, '') else default).replace(',', '.')
+        try:
+            return Decimal(raw)
+        except (InvalidOperation, TypeError):
+            return Decimal(default)
+
+    if tipo == 'natureza':
+        if obj is None:
+            obj = criar_natureza_loja(
+                loja,
+                cfop=data.get('cfop') or '',
+                descricao=data.get('descricao') or '',
+                tributacao=data.get('tributacao') or 'produto',
+            )
+        else:
+            obj.cfop = ''.join(c for c in str(data.get('cfop') or obj.cfop) if c.isdigit())[:4]
+            obj.descricao = (data.get('descricao') or obj.descricao or '')[:120]
+            obj.tributacao = data.get('tributacao') or obj.tributacao or 'produto'
+            obj.save()
+        return {
+            'id': obj.id, 'cfop': obj.cfop, 'descricao': obj.descricao,
+            'tributacao': obj.tributacao, 'rotulo': f'{obj.cfop} — {obj.descricao}',
+        }
+
+    Model = _cadastro_model(tipo)
+    if Model is None:
+        raise ValueError('Tipo de cadastro inválido.')
+    campos = {
+        'destinatario': [
+            'apelido', 'nome', 'cnpj', 'cpf', 'indicador_ie', 'inscricao_estadual',
+            'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'municipio',
+            'uf', 'codigo_municipio', 'telefone',
+        ],
+        'transportador': [
+            'apelido', 'nome', 'cnpj', 'cpf', 'inscricao_estadual', 'endereco',
+            'municipio', 'uf', 'placa', 'uf_veiculo', 'codigo_antt', 'modalidade_frete',
+        ],
+        'volumes': ['apelido', 'quantidade', 'especie', 'marca', 'numeracao'],
+        'totais': [
+            'apelido', 'valor_ipi', 'valor_frete', 'valor_seguro',
+            'valor_desconto', 'valor_outras_despesas',
+        ],
+    }[tipo]
+    if obj is None:
+        obj = Model(loja=loja)
+    for campo in campos:
+        if campo.startswith('valor_'):
+            setattr(obj, campo, _dec(campo))
+        elif campo == 'quantidade':
+            try:
+                setattr(obj, campo, max(int(data.get(campo) or 0), 0))
+            except (TypeError, ValueError):
+                setattr(obj, campo, 0)
+        elif campo == 'eh_emitente':
+            continue
+        else:
+            val = data.get(campo)
+            if val is None:
+                continue
+            setattr(obj, campo, str(val).strip())
+    if tipo == 'destinatario' and not (obj.nome or '').strip():
+        raise ValueError('Informe o nome / razão social do destinatário.')
+    if tipo == 'transportador':
+        obj.eh_emitente = bool(data.get('eh_emitente'))
+        if data.get('eh_emitente'):
+            from .nfe_cadastro import transportador_da_loja
+            base = transportador_da_loja(loja, apelido=(obj.apelido or 'Própria loja'))
+            for k, v in base.items():
+                if k == 'apelido' and obj.apelido:
+                    continue
+                setattr(obj, k, v)
+    if tipo == 'totais' and not (obj.apelido or '').strip():
+        obj.apelido = 'Padrão'
+    obj.save()
+    if tipo == 'destinatario':
+        return destinatario_to_dict(obj)
+    if tipo == 'transportador':
+        return transportador_to_dict(obj)
+    if tipo == 'volumes':
+        return volumes_to_dict(obj)
+    return totais_to_dict(obj)
+
+
+@login_required
+@requer_acesso_fiscal
+def fiscal_cadastro(request):
+    loja = check_loja(request)
+    from .nfe_cadastro import listar_cadastros
+    from .nfe_catalog import PERFIL_TRIBUTACAO_NFE, MODALIDADE_FRETE_NFE
+
+    return render(
+        request,
+        'app_pdv/fiscal/cadastro_nfe.html',
+        _ctx(
+            request,
+            loja,
+            destinatarios=listar_cadastros(loja, 'destinatario'),
+            transportadores=listar_cadastros(loja, 'transportador'),
+            volumes_lista=listar_cadastros(loja, 'volumes'),
+            totais_lista=listar_cadastros(loja, 'totais'),
+            naturezas=listar_cadastros(loja, 'natureza'),
+            tributacao_choices=PERFIL_TRIBUTACAO_NFE,
+            frete_choices=MODALIDADE_FRETE_NFE,
+            fiscal_nav_ativa='cadastro',
+        ),
+    )
+
+
+@login_required
+@requer_acesso_fiscal
+@require_http_methods(['GET', 'POST'])
+def fiscal_cadastro_api(request, tipo):
+    loja = check_loja(request)
+    tipo = (tipo or '').strip().lower()
+    if tipo not in _CADASTRO_TIPOS:
+        return JsonResponse({'erro': 'Tipo inválido.'}, status=400)
+    from .nfe_cadastro import listar_cadastros
+
+    if request.method == 'GET':
+        return JsonResponse({'itens': listar_cadastros(loja, tipo)})
+    try:
+        data = json.loads(request.body or '{}')
+    except json.JSONDecodeError:
+        return JsonResponse({'erro': 'JSON inválido.'}, status=400)
+    try:
+        item = _cadastro_salvar(loja, tipo, data)
+    except ValueError as exc:
+        return JsonResponse({'erro': str(exc)}, status=400)
+    except Exception as exc:
+        logger.exception('fiscal_cadastro_api create tipo=%s', tipo)
+        return JsonResponse({'erro': str(exc)}, status=400)
+    return JsonResponse({'ok': True, 'item': item})
+
+
+@login_required
+@requer_acesso_fiscal
+@require_http_methods(['GET', 'PUT', 'PATCH', 'DELETE'])
+def fiscal_cadastro_api_item(request, tipo, pk):
+    loja = check_loja(request)
+    tipo = (tipo or '').strip().lower()
+    if tipo not in _CADASTRO_TIPOS:
+        return JsonResponse({'erro': 'Tipo inválido.'}, status=400)
+    Model = _cadastro_model(tipo)
+    obj = get_object_or_404(Model, pk=pk, loja=loja)
+    from .nfe_cadastro import (
+        destinatario_to_dict,
+        totais_to_dict,
+        transportador_to_dict,
+        volumes_to_dict,
+    )
+
+    if request.method == 'GET':
+        if tipo == 'destinatario':
+            return JsonResponse({'item': destinatario_to_dict(obj)})
+        if tipo == 'transportador':
+            return JsonResponse({'item': transportador_to_dict(obj)})
+        if tipo == 'volumes':
+            return JsonResponse({'item': volumes_to_dict(obj)})
+        if tipo == 'totais':
+            return JsonResponse({'item': totais_to_dict(obj)})
+        return JsonResponse({
+            'item': {
+                'id': obj.id, 'cfop': obj.cfop, 'descricao': obj.descricao,
+                'tributacao': obj.tributacao, 'rotulo': f'{obj.cfop} — {obj.descricao}',
+            },
+        })
+    if request.method == 'DELETE':
+        obj.delete()
+        return JsonResponse({'ok': True})
+    try:
+        data = json.loads(request.body or '{}')
+    except json.JSONDecodeError:
+        return JsonResponse({'erro': 'JSON inválido.'}, status=400)
+    try:
+        item = _cadastro_salvar(loja, tipo, data, obj=obj)
+    except ValueError as exc:
+        return JsonResponse({'erro': str(exc)}, status=400)
+    return JsonResponse({'ok': True, 'item': item})
 
 
 def _nfe_listas_do_post(request, loja):

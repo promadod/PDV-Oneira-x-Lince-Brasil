@@ -35,6 +35,11 @@ class ResultadoImportacaoPiloto:
     grupos_criados: int = 0
     fiscais_copiados: int = 0
     kits_copiados: int = 0
+    nfe_destinatarios: int = 0
+    nfe_transportadores: int = 0
+    nfe_volumes: int = 0
+    nfe_totais: int = 0
+    nfe_naturezas: int = 0
     avisos: list[str] = field(default_factory=list)
 
 
@@ -236,5 +241,18 @@ def importar_produtos_da_piloto(destino, origem, produto_ids) -> ResultadoImport
                 },
             )
             resultado.kits_copiados += 1
+
+    # Presets NF-e (não pessoais) — útil para revenda de gás.
+    try:
+        from app_pdv.fiscal.nfe_cadastro import importar_cadastros_nfe_da_piloto
+
+        stats_nfe = importar_cadastros_nfe_da_piloto(destino, origem)
+        resultado.nfe_destinatarios = stats_nfe.get('destinatarios', 0)
+        resultado.nfe_transportadores = stats_nfe.get('transportadores', 0)
+        resultado.nfe_volumes = stats_nfe.get('volumes', 0)
+        resultado.nfe_totais = stats_nfe.get('totais', 0)
+        resultado.nfe_naturezas = stats_nfe.get('naturezas', 0)
+    except Exception as exc:  # pragma: no cover
+        resultado.avisos.append(f'Cadastros NF-e da piloto não copiados: {exc}')
 
     return resultado
