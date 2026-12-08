@@ -172,10 +172,10 @@ def _focus_integracao_page(request, loja, *, form=None):
     lib_pfx_nome = Path(lib_pfx_path).name if lib_pfx_ok else ''
     lib_pfx_senha_ok = bool((cfg.acbr_lib_pfx_senha or '').strip())
     checklist = [
-        {'ok': (cfg.provedor_emissao or 'api') in ('api', 'lib'), 'texto': f'Provedor: {cfg.get_provedor_emissao_display()}'},
-        {'ok': acbr_ok if (cfg.provedor_emissao or 'api') == 'api' else True, 'texto': 'ACBr API: Client ID e Client Secret (loja ou .env)'},
-        {'ok': lib_on if (cfg.provedor_emissao or 'api') == 'lib' else True, 'texto': 'ACBrLib: ACBR_LIB_ENABLED no servidor'},
-        {'ok': lib_pfx_ok if (cfg.provedor_emissao or 'api') == 'lib' else True, 'texto': 'ACBrLib: certificado A1 (.pfx) enviado'},
+        {'ok': (cfg.provedor_emissao or 'lib') in ('api', 'lib'), 'texto': f'Provedor: {cfg.get_provedor_emissao_display()}'},
+        {'ok': acbr_ok if (cfg.provedor_emissao or 'lib') == 'api' else True, 'texto': 'ACBr API: Client ID e Client Secret (loja ou .env)'},
+        {'ok': lib_on if (cfg.provedor_emissao or 'lib') == 'lib' else True, 'texto': 'ACBrLib: ACBR_LIB_ENABLED no servidor'},
+        {'ok': lib_pfx_ok if (cfg.provedor_emissao or 'lib') == 'lib' else True, 'texto': 'ACBrLib: certificado A1 (.pfx) enviado'},
         {'ok': bool(''.join(c for c in (cfg.cnpj or loja.cnpj or '') if c.isdigit())), 'texto': 'CNPJ do emitente preenchido'},
         {'ok': cfg.ambiente == 'homologacao' or cfg.ambiente == 'producao', 'texto': f'Ambiente: {cfg.get_ambiente_display()}'},
         {'ok': bool(cfg.emite_nfce or cfg.emite_nfe), 'texto': 'Tipo de documento habilitado (NF-e / NFC-e)'},
@@ -199,9 +199,20 @@ def _focus_integracao_page(request, loja, *, form=None):
             acbr_lib_pfx_ok=lib_pfx_ok,
             acbr_lib_pfx_nome=lib_pfx_nome,
             acbr_lib_pfx_senha_ok=lib_pfx_senha_ok,
-            provedor_atual=cfg.provedor_emissao or 'api',
+            provedor_atual=cfg.provedor_emissao or 'lib',
         ),
     )
+
+
+def _mensagem_documento_enviado(request, doc, prefixo: str):
+    """Tarja vermelha em erro/denegado; verde só quando autorizou."""
+    texto = f'{prefixo} — ref {doc.ref} ({doc.status}).'
+    if doc.status in ('erro', 'denegado', 'rejeitado', 'cancelado'):
+        messages.error(request, texto)
+    elif doc.status in ('autorizado',):
+        messages.success(request, texto)
+    else:
+        messages.info(request, texto)
 
 
 @login_required
@@ -539,7 +550,7 @@ def _processar_emissao_avulsa(request, loja, form, *, doc_origem=None):
                 descricao=f'Reemissão editada do documento #{doc_origem.id} (ref {doc_origem.ref})',
                 payload={'documento_origem_id': doc_origem.id, 'ref_origem': doc_origem.ref},
             )
-        messages.success(request, f'NFC-e avulsa enviada — ref {doc.ref} ({doc.status}).')
+        _mensagem_documento_enviado(request, doc, 'NFC-e avulsa enviada')
         return doc
     except FocusNFeError as exc:
         logging.getLogger('app_pdv.fiscal').warning(
@@ -694,7 +705,7 @@ def _processar_emissao_nfe(request, loja, form, *, doc_origem=None):
             descricao=f'Reemissão editada do documento #{doc_origem.id} (ref {doc_origem.ref})',
             payload={'documento_origem_id': doc_origem.id, 'ref_origem': doc_origem.ref},
         )
-    messages.success(request, f'NF-e enviada — ref {doc.ref} ({doc.status}).')
+    _mensagem_documento_enviado(request, doc, 'NF-e enviada')
     return doc
 
 
@@ -844,7 +855,7 @@ def fiscal_emitir(request):
                 tipo=form.cleaned_data['tipo'],
                 venda=venda,
             )
-            messages.success(request, f'Documento {doc.ref} enviado (status: {doc.status}).')
+            _mensagem_documento_enviado(request, doc, 'Documento enviado')
             return redirect('fiscal_documento_detalhe', pk=doc.id)
         except FocusNFeError as exc:
             messages.error(request, str(exc))

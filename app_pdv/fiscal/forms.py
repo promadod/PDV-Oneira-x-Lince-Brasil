@@ -678,8 +678,12 @@ class FocusIntegracaoForm(forms.ModelForm):
             ('lib', 'ACBrLib Pro (SEFAZ direto)'),
         ]
         self.fields['provedor_emissao'].help_text = (
-            'API usa Client ID/Secret. Lib usa certificado A1 (.pfx) neste formulário.'
+            'Padrão: ACBrLib Pro (certificado A1). '
+            'ACBr API exige créditos ativos e ambiente compatível com as credenciais OAuth.'
         )
+        if not self.instance.pk and not (self.data or {}).get('provedor_emissao'):
+            self.initial.setdefault('provedor_emissao', 'lib')
+            self.fields['provedor_emissao'].initial = 'lib'
 
     def clean_acbr_client_secret(self):
         secret = (self.cleaned_data.get('acbr_client_secret') or '').strip()
