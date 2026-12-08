@@ -21,7 +21,7 @@ from .access import (
     telas_fiscais_do_usuario,
     usuario_pode_config_fiscal,
 )
-from .acbr_client import AcbrApiError, acbr_configurada, client_from_settings
+from .acbr_client import AcbrApiError
 from .acbr_lib_client import AcbrLibError, acbr_lib_habilitada
 from .focus_client import FocusNFeError
 from .forms import (
@@ -157,25 +157,25 @@ def _salvar_pfx_lib(loja, uploaded) -> str:
 
 def _focus_integracao_page(request, loja, *, form=None):
     cfg = get_or_create_config(loja)
+    if (cfg.provedor_emissao or '') != 'lib':
+        cfg.provedor_emissao = 'lib'
+        cfg.save(update_fields=['provedor_emissao'])
+    if not (cfg.ambiente or '').strip():
+        cfg.ambiente = 'homologacao'
+        cfg.save(update_fields=['ambiente'])
     webhook_sugerida = url_webhook_sistema(request)
     if form is None:
-        form = FocusIntegracaoForm(
-            instance=cfg,
-            initial={'webhook_url_configurada': cfg.webhook_url_configurada or webhook_sugerida},
-        )
+        form = FocusIntegracaoForm(instance=cfg)
     gatilhos = []
-    acbr_ok = acbr_configurada() or bool((cfg.acbr_client_id or '').strip() and (cfg.acbr_client_secret or '').strip())
-    acbr_client = client_from_settings() if acbr_configurada() else None
     lib_on = acbr_lib_habilitada()
     lib_pfx_path = (cfg.acbr_lib_pfx_path or '').strip()
     lib_pfx_ok = bool(lib_pfx_path)
     lib_pfx_nome = Path(lib_pfx_path).name if lib_pfx_ok else ''
     lib_pfx_senha_ok = bool((cfg.acbr_lib_pfx_senha or '').strip())
     checklist = [
-        {'ok': (cfg.provedor_emissao or 'lib') in ('api', 'lib'), 'texto': f'Provedor: {cfg.get_provedor_emissao_display()}'},
-        {'ok': acbr_ok if (cfg.provedor_emissao or 'lib') == 'api' else True, 'texto': 'ACBr API: Client ID e Client Secret (loja ou .env)'},
-        {'ok': lib_on if (cfg.provedor_emissao or 'lib') == 'lib' else True, 'texto': 'ACBrLib: ACBR_LIB_ENABLED no servidor'},
-        {'ok': lib_pfx_ok if (cfg.provedor_emissao or 'lib') == 'lib' else True, 'texto': 'ACBrLib: certificado A1 (.pfx) enviado'},
+        {'ok': True, 'texto': 'Provedor: ACBrLib Pro (SEFAZ direto)'},
+        {'ok': lib_on, 'texto': 'ACBrLib: ACBR_LIB_ENABLED no servidor'},
+        {'ok': lib_pfx_ok, 'texto': 'ACBrLib: certificado A1 (.pfx) enviado'},
         {'ok': bool(''.join(c for c in (cfg.cnpj or loja.cnpj or '') if c.isdigit())), 'texto': 'CNPJ do emitente preenchido'},
         {'ok': cfg.ambiente == 'homologacao' or cfg.ambiente == 'producao', 'texto': f'Ambiente: {cfg.get_ambiente_display()}'},
         {'ok': bool(cfg.emite_nfce or cfg.emite_nfe), 'texto': 'Tipo de documento habilitado (NF-e / NFC-e)'},
@@ -191,15 +191,11 @@ def _focus_integracao_page(request, loja, *, form=None):
             webhook_sugerida=webhook_sugerida,
             gatilhos=gatilhos,
             checklist=checklist,
-            acbr_configurada=acbr_ok,
-            acbr_client_id=(acbr_client.client_id[:6] + '…') if acbr_client and acbr_client.client_id else '',
-            acbr_base_url=acbr_client.base_url if acbr_client else '',
-            acbr_ambiente=getattr(settings, 'ACBR_API_AMBIENTE', 'producao'),
             acbr_lib_habilitada=lib_on,
             acbr_lib_pfx_ok=lib_pfx_ok,
             acbr_lib_pfx_nome=lib_pfx_nome,
             acbr_lib_pfx_senha_ok=lib_pfx_senha_ok,
-            provedor_atual=cfg.provedor_emissao or 'lib',
+            provedor_atual='lib',
         ),
     )
 
@@ -241,13 +237,14 @@ def fiscal_focus_salvar(request):
     form = FocusIntegracaoForm(request.POST, request.FILES, instance=cfg)
     if form.is_valid():
         obj = form.save(commit=False)
+        obj.provedor_emissao = 'lib'
         uploaded = form.cleaned_data.get('acbr_lib_pfx_arquivo')
         if uploaded:
             obj.acbr_lib_pfx_path = _salvar_pfx_lib(loja, uploaded)
         obj.save()
         _log_focus_acao(
             'salvar_ok', loja.id,
-            ambiente=obj.ambiente, provedor=obj.provedor_emissao, pfx=bool(obj.acbr_lib_pfx_path),
+            ambiente=obj.ambiente, provedor='lib', pfx=bool(obj.acbr_lib_pfx_path),
         )
         messages.success(request, 'Integração fiscal salva.')
     else:
