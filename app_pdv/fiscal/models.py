@@ -45,9 +45,9 @@ class FiscalConfig(models.Model):
         ('lib', 'ACBrLib Pro (SEFAZ direto)'),
     ]
     provedor_emissao = models.CharField(
-        max_length=10, choices=PROVEDOR_CHOICES, default='api',
+        max_length=10, choices=PROVEDOR_CHOICES, default='lib',
         verbose_name='Provedor de emissão',
-        help_text='API = caminho atual. Lib = worker com libacbrnfe64.so.',
+        help_text='Padrão: ACBrLib Pro (SEFAZ direto com certificado A1). API = OAuth HTTP (créditos ACBr).',
     )
     focus_token = models.CharField(
         max_length=255, blank=True, default='',

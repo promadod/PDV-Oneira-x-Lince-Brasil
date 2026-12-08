@@ -265,6 +265,23 @@ def _provedor_acbr(cfg: FiscalConfig):
     return client if client.credenciais_ok() else None
 
 
+def _mensagem_acbr_api_amigavel(exc, cfg: FiscalConfig) -> str:
+    """Traduz rejeição JWT/audience para orientação prática (Lib vs API)."""
+    raw = str(exc or '')
+    baixo = raw.lower()
+    if 'audience' in baixo or 'invalid claims' in baixo or 'aud' in baixo and 'claim' in baixo:
+        amb = (getattr(cfg, 'ambiente', '') or '').strip() or '—'
+        return (
+            'ACBr API rejeitou o token OAuth (Audience/JWT inválido). '
+            f'A loja está em ambiente "{amb}" com provedor ACBr API, mas as credenciais '
+            'do servidor emitem token de outro ambiente (ex.: produção vs homologação) '
+            'ou a conta API está sem crédito/inativa. '
+            'Corrija em Integração API: use ACBrLib Pro (certificado A1) — padrão recomendado. '
+            f'Detalhe técnico: {raw[:220]}'
+        )
+    return raw
+
+
 def _reservar_proximo_numero(cfg: FiscalConfig, tipo: str) -> tuple[FiscalConfig, int, int]:
     """Consome o próximo número ANTES do envio à SEFAZ.
 
@@ -324,7 +341,7 @@ def _disparar_emissao_acbr(doc: DocumentoFiscal, cfg: FiscalConfig, payload: dic
             doc.status = 'erro'
             doc.numero = str(numero)
             doc.serie = str(serie)
-            doc.mensagem_sefaz = str(exc)[:500]
+            doc.mensagem_sefaz = _mensagem_acbr_api_amigavel(exc, cfg)[:500]
             doc.payload_retorno = exc.payload if isinstance(exc.payload, dict) else {'raw': exc.payload}
             doc.save(update_fields=['status', 'numero', 'serie', 'mensagem_sefaz', 'payload_retorno', 'atualizado_em'])
             DocumentoFiscalEvento.objects.create(
@@ -483,7 +500,7 @@ def _disparar_emissao_focus(
     *,
     params_extra: dict | None = None,
 ) -> DocumentoFiscal:
-    if (getattr(cfg, 'provedor_emissao', 'api') or 'api') == 'lib' and _endpoint_tipo(doc.tipo) in ('nfce', 'nfe'):
+    if (getattr(cfg, 'provedor_emissao', 'lib') or 'lib') == 'lib' and _endpoint_tipo(doc.tipo) in ('nfce', 'nfe'):
         return _disparar_emissao_acbr_lib(doc, cfg, payload)
     if _provedor_acbr(cfg) and _endpoint_tipo(doc.tipo) in ('nfce', 'nfe'):
         return _disparar_emissao_acbr(doc, cfg, payload)
@@ -528,7 +545,7 @@ def _endpoint_tipo(tipo: str) -> str:
 def _provedor_lib_ok(cfg: FiscalConfig) -> bool:
     from .acbr_lib_client import acbr_lib_habilitada
 
-    if (getattr(cfg, 'provedor_emissao', 'api') or 'api') != 'lib':
+    if (getattr(cfg, 'provedor_emissao', 'lib') or 'lib') != 'lib':
         return False
     if not acbr_lib_habilitada():
         return False
@@ -538,7 +555,7 @@ def _provedor_lib_ok(cfg: FiscalConfig) -> bool:
 @transaction.atomic
 def emitir_documento(loja, usuario, *, tipo='nfce', venda=None, avulso=None, nfe_dados=None, payload_extra=None):
     cfg = get_or_create_config(loja)
-    usa_lib = (getattr(cfg, 'provedor_emissao', 'api') or 'api') == 'lib'
+    usa_lib = (getattr(cfg, 'provedor_emissao', 'lib') or 'lib') == 'lib'
     if tipo in ('nfce', 'nfe'):
         if usa_lib:
             from .acbr_lib_client import acbr_lib_habilitada
