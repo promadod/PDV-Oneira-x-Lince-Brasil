@@ -666,7 +666,7 @@ class ManifestacaoForm(forms.Form):
 
 
 class FocusIntegracaoForm(forms.ModelForm):
-    """Provedor de emissão + credenciais ACBr API / ACBrLib."""
+    """Integração fiscal: somente ACBrLib Pro + ambiente + certificado A1."""
 
     acbr_lib_pfx_arquivo = forms.FileField(
         required=False,
@@ -678,53 +678,27 @@ class FocusIntegracaoForm(forms.ModelForm):
     class Meta:
         model = FiscalConfig
         fields = [
-            'provedor_emissao', 'ambiente',
-            'acbr_client_id', 'acbr_client_secret',
+            'ambiente',
             'acbr_lib_pfx_senha',
         ]
         widgets = {
-            'provedor_emissao': forms.Select(attrs={'class': 'form-control', 'id': 'id_provedor_emissao'}),
-            'acbr_client_id': forms.TextInput(attrs={'class': 'form-control', 'autocomplete': 'off'}),
-            'acbr_client_secret': forms.PasswordInput(render_value=False, attrs={'class': 'form-control', 'autocomplete': 'new-password'}),
             'acbr_lib_pfx_senha': forms.PasswordInput(render_value=False, attrs={'class': 'form-control', 'autocomplete': 'new-password'}),
             'ambiente': forms.Select(attrs={'class': 'form-control'}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['acbr_client_id'].label = 'Client ID'
-        self.fields['acbr_client_secret'].label = 'Client Secret'
-        self.fields['acbr_client_id'].required = False
-        self.fields['acbr_client_secret'].required = False
         self.fields['acbr_lib_pfx_senha'].required = False
         self.fields['acbr_lib_pfx_senha'].label = 'Senha do certificado A1'
         self.fields['acbr_lib_pfx_senha'].help_text = 'Deixe em branco para manter a senha já salva.'
         self.fields['ambiente'].help_text = (
-            'Homologação: SEFAZ homolog / ACBr API hom.acbr.api.br. '
-            'Produção: SEFAZ produção / ACBr API prod.acbr.api.br.'
+            'Homologação: testes na SEFAZ (padrão). '
+            'Produção: notas fiscais com validade jurídica.'
         )
-        self.fields['acbr_client_id'].help_text = 'Client ID gerado no console da ACBr API (modo API).'
-        self.fields['acbr_client_secret'].help_text = 'Client Secret da ACBr. Deixe em branco para manter o valor já salvo.'
-        self.fields['provedor_emissao'].label = 'Provedor'
-        self.fields['provedor_emissao'].choices = [
-            ('api', 'ACBr API (OAuth HTTP)'),
-            ('lib', 'ACBrLib Pro (SEFAZ direto)'),
-        ]
-        self.fields['provedor_emissao'].help_text = (
-            'Padrão: ACBrLib Pro (certificado A1). '
-            'ACBr API exige créditos ativos e ambiente compatível com as credenciais OAuth.'
-        )
-        if not self.instance.pk and not (self.data or {}).get('provedor_emissao'):
-            self.initial.setdefault('provedor_emissao', 'lib')
-            self.fields['provedor_emissao'].initial = 'lib'
-
-    def clean_acbr_client_secret(self):
-        secret = (self.cleaned_data.get('acbr_client_secret') or '').strip()
-        if secret:
-            return secret
-        if self.instance.pk and (self.instance.acbr_client_secret or '').strip():
-            return self.instance.acbr_client_secret
-        return ''
+        if not (self.data or {}).get('ambiente'):
+            if not self.instance.pk or not (getattr(self.instance, 'ambiente', None) or '').strip():
+                self.initial.setdefault('ambiente', 'homologacao')
+                self.fields['ambiente'].initial = 'homologacao'
 
     def clean_acbr_lib_pfx_senha(self):
         senha = (self.cleaned_data.get('acbr_lib_pfx_senha') or '').strip()
@@ -733,6 +707,13 @@ class FocusIntegracaoForm(forms.ModelForm):
         if self.instance.pk and (self.instance.acbr_lib_pfx_senha or '').strip():
             return self.instance.acbr_lib_pfx_senha
         return ''
+
+    def save(self, commit=True):
+        obj = super().save(commit=False)
+        obj.provedor_emissao = 'lib'
+        if commit:
+            obj.save()
+        return obj
 
 
 class EmitirLoteForm(forms.Form):

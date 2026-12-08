@@ -1,9 +1,9 @@
 {% extends 'base.html' %}
-{% block title %}Integração API fiscal{% endblock %}
+{% block title %}Integração fiscal{% endblock %}
 {% block content %}
 {% include 'app_pdv/fiscal/_nav.html' %}
 
-<h2 style="margin-bottom:20px;">Integração fiscal (API / ACBrLib)</h2>
+<h2 style="margin-bottom:20px;">Integração fiscal (ACBrLib Pro)</h2>
 
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;">
     <div class="card" style="padding:16px;">
@@ -18,7 +18,7 @@
         </ul>
         <p style="color:#888;font-size:0.85em;margin-top:12px;">
             CSC NFC-e em <a href="{% url 'fiscal_config' %}" style="color:#03dac6;">Config. Fiscal</a>.
-            Certificado A1 no modo Lib fica neste formulário.
+            Certificado A1 fica neste formulário.
         </p>
     </div>
     <div class="card" style="padding:16px;">
@@ -30,21 +30,16 @@
 
 <form method="post" action="{% url 'fiscal_focus_salvar' %}" enctype="multipart/form-data" data-submit-lock-msg="Salvando integração…">
     {% csrf_token %}
+    <input type="hidden" name="provedor_emissao" value="lib" id="id_provedor_emissao">
+
     <div class="card" style="margin-bottom:16px;padding:20px;">
         <h3 style="color:#15a0a5;margin-top:0;">Provedor de emissão</h3>
-        <p style="color:#aaa;font-size:0.9em;margin:0 0 14px;">{{ form.provedor_emissao.help_text }}</p>
-        <div class="provedor-seg" role="group" aria-label="Provedor de emissão" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;">
-            <button type="button" class="provedor-seg-btn" data-provedor="api" style="text-align:left;padding:14px 16px;border-radius:10px;border:1px solid #444;background:#1a1a1a;color:#eee;cursor:pointer;">
-                <strong style="display:block;font-size:1rem;margin-bottom:4px;">ACBr API</strong>
-                <span style="color:#999;font-size:0.85em;">OAuth HTTP — Client ID / Secret</span>
-            </button>
-            <button type="button" class="provedor-seg-btn" data-provedor="lib" style="text-align:left;padding:14px 16px;border-radius:10px;border:1px solid #444;background:#1a1a1a;color:#eee;cursor:pointer;">
-                <strong style="display:block;font-size:1rem;margin-bottom:4px;">ACBrLib Pro</strong>
-                <span style="color:#999;font-size:0.85em;">SEFAZ direto — certificado A1 (.pfx)</span>
-            </button>
-        </div>
-        <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
-            {{ form.provedor_emissao }}
+        <p style="color:#aaa;font-size:0.9em;margin:0 0 14px;">
+            Emissão via <strong>ACBrLib Pro</strong> (SEFAZ direto com certificado A1).
+        </p>
+        <div class="provedor-lib-only" style="margin-bottom:16px;padding:14px 16px;border-radius:10px;border:1px solid #15a0a5;background:rgba(21,160,165,0.18);box-shadow:inset 0 0 0 1px #15a0a5;">
+            <strong style="display:block;font-size:1rem;margin-bottom:4px;color:#eee;">ACBrLib Pro</strong>
+            <span style="color:#999;font-size:0.85em;">SEFAZ direto — certificado A1 (.pfx)</span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
             <div>
@@ -54,69 +49,10 @@
             </div>
         </div>
     </div>
-    <style>
-        .provedor-seg-btn.is-active {
-            border-color: #15a0a5 !important;
-            background: rgba(21,160,165,0.18) !important;
-            box-shadow: inset 0 0 0 1px #15a0a5;
-        }
-        .provedor-seg-btn:hover { border-color: #15a0a5; }
-        @media (max-width: 700px) {
-            .provedor-seg { grid-template-columns: 1fr !important; }
-        }
-    </style>
-    <script>
-    (function () {
-        var select = document.getElementById('id_provedor_emissao');
-        var buttons = document.querySelectorAll('.provedor-seg-btn');
-        if (!select || !buttons.length) return;
-        function sync(value) {
-            select.value = value;
-            buttons.forEach(function (btn) {
-                btn.classList.toggle('is-active', btn.getAttribute('data-provedor') === value);
-            });
-        }
-        buttons.forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                sync(btn.getAttribute('data-provedor'));
-            });
-        });
-        sync(select.value || 'lib');
-    })();
-    </script>
-
-    <div class="card" style="margin-bottom:16px;padding:20px;">
-        <h3 style="color:#15a0a5;margin-top:0;">ACBr API (OAuth)</h3>
-        <p style="color:#ccc;font-size:0.9em;margin-top:0;">
-            Usado quando o provedor é <strong>ACBr API</strong>.
-            Teste: token em <code>auth.acbr.api.br</code> + <code>GET /empresas</code>.
-        </p>
-        <ul style="color:#aaa;font-size:0.9em;margin:0 0 14px;padding-left:18px;">
-            <li>Credenciais globais: {% if acbr_configurada %}ok (Client ID {{ acbr_client_id }}){% else %}ausentes no .env{% endif %}</li>
-            <li>Ambiente ACBr (.env): {{ acbr_ambiente|default:"producao" }}</li>
-        </ul>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
-            <div>
-                <label>{{ form.acbr_client_id.label }}</label>
-                {{ form.acbr_client_id }}
-                <small style="color:#888;">{{ form.acbr_client_id.help_text }}</small>
-            </div>
-            <div>
-                <label>{{ form.acbr_client_secret.label }}</label>
-                {{ form.acbr_client_secret }}
-                <small style="color:#888;">{{ form.acbr_client_secret.help_text }}</small>
-            </div>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;align-items:center;">
-            <button type="submit" class="btn btn-success" formaction="{% url 'fiscal_focus_testar' %}" data-submit-lock-msg="Testando conexão…">Testar ACBr API (loja)</button>
-            <button type="submit" class="btn btn-success" formaction="{% url 'fiscal_acbr_testar' %}" formnovalidate {% if not acbr_configurada %}disabled{% endif %} data-submit-lock-msg="Testando ACBr…">Testar ACBr API (.env)</button>
-        </div>
-    </div>
 
     <div class="card" style="margin-bottom:16px;padding:20px;">
         <h3 style="color:#15a0a5;margin-top:0;">ACBrLib Pro (SEFAZ direto)</h3>
         <p style="color:#ccc;font-size:0.9em;margin-top:0;">
-            Usado quando o provedor é <strong>ACBrLib</strong>.
             O Django chama o worker <code>acbr-lib:8091</code>, que carrega <code>libacbrnfe64.so</code>.
         </p>
         <ul style="color:#aaa;font-size:0.9em;margin:0 0 14px;padding-left:18px;">
@@ -162,7 +98,7 @@
 
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:24px;align-items:center;">
         <button type="submit" class="fiscal-nav-btn" style="cursor:pointer;border:none;">Salvar integração</button>
-        <span style="color:#888;font-size:0.85em;">Avulsa / NF-e / Documentos usam o provedor escolhido acima.</span>
+        <span style="color:#888;font-size:0.85em;">Avulsa / NF-e / Documentos usam ACBrLib Pro.</span>
     </div>
 </form>
 
