@@ -83,7 +83,8 @@ class PagamentoAcbrTest(SimpleTestCase):
         pedido = pedido_emissao(_cfg(), payload, tipo='nfe', ref='r', numero=2, serie=1)
         prod = pedido['infNFe']['det'][0]['prod']
         comb = prod['comb']
-        self.assertEqual(comb['cProdANP'], '210203001')
+        self.assertEqual(comb['cProdANP'], 210203001)
+        self.assertIsInstance(comb['cProdANP'], int)
         self.assertEqual(comb['descANP'], 'GLP')
         self.assertEqual(comb['UFCons'], 'RJ')
         self.assertEqual(comb['pGLP'], 100.0)

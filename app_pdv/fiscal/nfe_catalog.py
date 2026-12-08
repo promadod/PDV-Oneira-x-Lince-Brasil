@@ -137,25 +137,41 @@ def _num_item(value, default=0.0) -> float:
         return float(default)
 
 
+def _codigo_anp_inteiro(valor) -> int | None:
+    """ACBr API exige cProdANP como inteiro JSON (não string)."""
+    digitos = ''.join(c for c in str(valor or '') if c.isdigit())[:9]
+    if not digitos:
+        return None
+    try:
+        return int(digitos)
+    except (TypeError, ValueError):
+        return None
+
+
 def grupo_combustivel_xml(item: dict) -> dict | None:
     """Campos de prod/comb (cProdANP, descANP, UFCons, pGLP…) a partir do item Focus.
 
     Sem este grupo a SEFAZ rejeita com cStat 660 em CFOP de combustível.
     """
-    anp = str(item.get('combustivel_codigo_anp') or item.get('codigo_anp') or '').strip()
-    if not anp:
+    anp_str = ''.join(
+        c for c in str(item.get('combustivel_codigo_anp') or item.get('codigo_anp') or '')
+        if c.isdigit()
+    )[:9]
+    anp_int = _codigo_anp_inteiro(anp_str)
+    if anp_int is None:
         return None
     desc = (item.get('combustivel_descricao_anp') or item.get('descricao_anp') or 'GLP').strip()[:95]
     uf = (item.get('combustivel_sigla_uf') or item.get('uf_consumo') or 'RJ').strip().upper()[:2]
     out: dict = {
-        'cProdANP': anp[:9],
+        # Schema ACBr (infNFe.det[].prod.comb.cProdANP) é Integer — string gera InvalidJson.
+        'cProdANP': anp_int,
         'descANP': desc or 'GLP',
         'UFCons': uf or 'RJ',
     }
     p_glp = item.get('combustivel_percentual_glp')
     p_gnn = item.get('combustivel_percentual_gas_natural_nacional')
     p_gni = item.get('combustivel_percentual_gas_natural_importado')
-    is_glp = anp in ANP_GLP_ORIGEM
+    is_glp = anp_str in ANP_GLP_ORIGEM
     if is_glp or p_glp is not None or p_gnn or p_gni:
         pglp = _num_item(p_glp) if p_glp is not None else (100.0 if is_glp else 0.0)
         pgnn = _num_item(p_gnn)
@@ -167,14 +183,15 @@ def grupo_combustivel_xml(item: dict) -> dict | None:
         out['vPart'] = round(v_prod * pglp / 100.0, 2) if pglp else 0.0
     origens = item.get('origens_combustivel') or []
     if origens:
-        out['origComb'] = [
-            {
+        out['origComb'] = []
+        for orig in origens:
+            uf_orig = ''.join(c for c in str(orig.get('uf_origem') or '') if c.isdigit())
+            out['origComb'].append({
                 'indImport': int(_num_item(orig.get('indicador_importacao'))),
-                'cUFOrig': str(orig.get('uf_origem') or ''),
+                # cUFOrig também é numérico no schema ACBr (código IBGE da UF).
+                'cUFOrig': int(uf_orig) if uf_orig else 0,
                 'pOrig': _num_item(orig.get('percentual_originario_uf'), 100.0),
-            }
-            for orig in origens
-        ]
+            })
     return out
 
 
