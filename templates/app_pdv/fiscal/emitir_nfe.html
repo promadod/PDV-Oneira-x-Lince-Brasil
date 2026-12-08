@@ -107,20 +107,15 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
     </div>
 </div>
 
-<div id="modal-novo-cliente" class="modal-cliente-overlay" role="dialog" aria-labelledby="modal-cliente-titulo">
-    <div class="modal-cliente-box">
-        <h3 id="modal-cliente-titulo"><i class="fas fa-user-plus"></i> Novo Cliente</h3>
-        <label for="modal_cliente_nome">Nome *</label>
-        <input type="text" id="modal_cliente_nome" class="form-control" autocomplete="off">
-        <label for="modal_cliente_whatsapp">WhatsApp</label>
-        <input type="text" id="modal_cliente_whatsapp" class="form-control" placeholder="(00) 00000-0000">
-        <label for="modal_cliente_endereco">Endereço</label>
-        <input type="text" id="modal_cliente_endereco" class="form-control">
-        <label for="modal_cliente_bairro">Bairro</label>
-        <input type="text" id="modal_cliente_bairro" class="form-control">
+<div id="modal-importar-cadastro" class="modal-cliente-overlay" role="dialog" aria-labelledby="modal-importar-titulo">
+    <div class="modal-cliente-box" style="max-width:520px;">
+        <h3 id="modal-importar-titulo"><i class="fas fa-download"></i> Importar cadastro</h3>
+        <p class="nfe-hint" id="modal-importar-hint" style="margin-top:0;">Selecione um item salvo em Fiscal → Cadastro.</p>
+        <div id="modal-importar-lista" style="max-height:280px;overflow:auto;margin:12px 0;"></div>
+        <p id="modal-importar-vazio" style="color:#888;display:none;">Nenhum cadastro encontrado. <a href="{% url 'fiscal_cadastro' %}" style="color:#03dac6;">Abrir Cadastro</a></p>
         <div class="modal-cliente-acoes">
-            <button type="button" class="btn" id="btn-modal-cliente-cancelar" style="background:#555;color:#fff;">Cancelar</button>
-            <button type="button" class="btn" id="btn-modal-cliente-salvar" style="background:var(--accent,#15a0a5);color:#000;">Salvar</button>
+            <a href="{% url 'fiscal_cadastro' %}" class="btn" style="background:#333;color:#fff;text-decoration:none;margin-right:auto;">Gerenciar</a>
+            <button type="button" class="btn" id="btn-modal-importar-cancelar" style="background:#555;color:#fff;">Fechar</button>
         </div>
     </div>
 </div>
@@ -136,7 +131,7 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
                 <label>Natureza (CFOP)</label>
                 <div class="pdv-cliente-row">
                     {{ form.natureza_cfop }}
-                    <button type="button" id="btn-nova-natureza" class="btn btn-novo-cliente" title="Cadastrar natureza"><i class="fas fa-plus"></i></button>
+                    <button type="button" id="btn-importar-natureza" class="btn btn-novo-cliente" title="Importar natureza" data-importar="natureza"><i class="fas fa-plus"></i></button>
                 </div>
             </div>
             <div><label>CFOP</label>{{ form.cfop }}</div>
@@ -148,26 +143,6 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         </div>
     </details>
 
-<div id="modal-nova-natureza" class="modal-cliente-overlay" role="dialog">
-    <div class="modal-cliente-box">
-        <h3><i class="fas fa-list"></i> Nova natureza da operação</h3>
-        <label for="modal_nat_cfop">CFOP *</label>
-        <input type="text" id="modal_nat_cfop" class="form-control" placeholder="Ex.: 5667" maxlength="4">
-        <label for="modal_nat_desc">Descrição *</label>
-        <input type="text" id="modal_nat_desc" class="form-control" placeholder="Ex.: Venda de GLP a consumidor final">
-        <label for="modal_nat_trib">Tributação</label>
-        <select id="modal_nat_trib" class="form-control">
-            {% for val, label in form.tributacao_nfe.field.choices %}
-            <option value="{{ val }}">{{ label }}</option>
-            {% endfor %}
-        </select>
-        <div class="modal-cliente-acoes">
-            <button type="button" class="btn" id="btn-modal-nat-cancelar" style="background:#555;color:#fff;">Cancelar</button>
-            <button type="button" class="btn" id="btn-modal-nat-salvar" style="background:var(--accent,#15a0a5);color:#000;">Salvar</button>
-        </div>
-    </div>
-</div>
-
     <details class="nfe-accordion" open>
         <summary>Destinatário <span class="nfe-card-extra">Cliente / fornecedor</span></summary>
         <div class="nfe-accordion-body nfe-grid">
@@ -175,9 +150,9 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
                 <label>Nome / razão social *</label>
                 <div class="pdv-cliente-row">
                     {{ form.nome_destinatario }}
-                    <button type="button" id="btn-novo-cliente" class="btn btn-novo-cliente" title="Cadastrar cliente"><i class="fas fa-plus"></i></button>
+                    <button type="button" id="btn-importar-destinatario" class="btn btn-novo-cliente" title="Importar destinatário" data-importar="destinatario"><i class="fas fa-plus"></i></button>
                 </div>
-                <p class="nfe-hint">Sugestões dos clientes cadastrados no PDV.</p>
+                <p class="nfe-hint">Use + para importar de Fiscal → Cadastro. Sugestões também vêm dos clientes do PDV.</p>
             </div>
             <div><label>CNPJ</label>{{ form.cnpj_destinatario }}</div>
             <div><label>CPF</label>{{ form.cpf_destinatario }}</div>
@@ -219,24 +194,50 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
     </details>
 
     <details class="nfe-accordion">
-        <summary>Cálculo / totais</summary>
+        <summary>
+            Cálculo / totais
+            <button type="button" class="btn btn-novo-cliente" title="Importar totais" data-importar="totais" style="margin-left:auto;margin-right:10px;" onclick="event.preventDefault();event.stopPropagation();"><i class="fas fa-plus"></i></button>
+        </summary>
         <div class="nfe-accordion-body nfe-grid">
             <div><label>Total produtos</label><input type="text" class="form-control" id="nfe_total_produtos" readonly value="R$ 0,00"></div>
-            <div><label>Desconto</label><input type="text" class="form-control" id="nfe_total_desconto" readonly value="R$ 0,00"></div>
-            <div><label>Frete</label><input type="text" class="form-control" id="nfe_total_frete" readonly value="R$ 0,00"></div>
-            <div><label>Acréscimo</label><input type="text" class="form-control" id="nfe_total_acrescimo" readonly value="R$ 0,00"></div>
-            <p class="span-2 nfe-hint" style="margin:0;">Impostos (ICMS, PIS, COFINS) calculados automaticamente pela API com base no cadastro fiscal do produto.</p>
+            <div><label>Desconto (itens)</label><input type="text" class="form-control" id="nfe_total_desconto" readonly value="R$ 0,00"></div>
+            <div><label>Acréscimo (itens)</label><input type="text" class="form-control" id="nfe_total_acrescimo" readonly value="R$ 0,00"></div>
+            <div><label>Valor do IPI (R$)</label>{{ form.valor_ipi }}</div>
+            <div><label>Valor frete (R$)</label>{{ form.valor_frete }}</div>
+            <div><label>Valor seguro (R$)</label>{{ form.valor_seguro }}</div>
+            <div><label>Outras despesas (R$)</label>{{ form.valor_outras_despesas }}</div>
+            <div><label>Frete (resumo)</label><input type="text" class="form-control" id="nfe_total_frete" readonly value="R$ 0,00"></div>
+            <p class="span-2 nfe-hint" style="margin:0;">ICMS, PIS e COFINS vêm do cadastro fiscal do produto. IPI/frete/seguro/outras são editáveis (importe com +).</p>
         </div>
     </details>
 
     <details class="nfe-accordion">
-        <summary>Transportador / volumes</summary>
+        <summary>
+            Transportador / volumes
+            <span style="display:inline-flex;gap:6px;margin-left:auto;margin-right:10px;">
+                <button type="button" class="btn btn-novo-cliente" title="Importar transportador" data-importar="transportador" onclick="event.preventDefault();event.stopPropagation();"><i class="fas fa-truck"></i></button>
+                <button type="button" class="btn btn-novo-cliente" title="Importar volumes" data-importar="volumes" onclick="event.preventDefault();event.stopPropagation();"><i class="fas fa-plus"></i></button>
+            </span>
+        </summary>
         <div class="nfe-accordion-body nfe-grid">
             <div class="span-2"><label>Frete por conta</label>{{ form.modalidade_frete }}</div>
-            <div><label>Valor frete (R$)</label>{{ form.valor_frete }}</div>
+            <div class="span-2"><label>Razão social transportador</label>{{ form.transportador_nome }}</div>
+            <div><label>CNPJ transportador</label>{{ form.transportador_cnpj }}</div>
+            <div><label>CPF transportador</label>{{ form.transportador_cpf }}</div>
+            <div><label>IE transportador</label>{{ form.transportador_ie }}</div>
+            <div><label>Município</label>{{ form.transportador_municipio }}</div>
+            <div class="span-2"><label>Endereço</label>{{ form.transportador_endereco }}</div>
+            <div><label>UF</label>{{ form.transportador_uf }}</div>
+            <div><label>Placa</label>{{ form.placa_veiculo }}</div>
+            <div><label>UF placa</label>{{ form.uf_veiculo }}</div>
+            <div><label>Código ANTT</label>{{ form.codigo_antt }}</div>
             <div><label>Quantidade volumes</label>{{ form.quantidade_volumes }}</div>
+            <div><label>Espécie</label>{{ form.especie_volumes }}</div>
+            <div><label>Marca</label>{{ form.marca_volumes }}</div>
+            <div><label>Numeração</label>{{ form.numeracao_volumes }}</div>
             <div><label>Peso bruto (kg)</label>{{ form.peso_bruto }}</div>
             <div><label>Peso líquido (kg)</label>{{ form.peso_liquido }}</div>
+            <p class="span-2 nfe-hint" style="margin:0;">P13/P20/P45: pesos calculados automaticamente (editáveis). Vazio: P13=15, P20=19, P45=36 kg/un.</p>
         </div>
     </details>
 
@@ -322,9 +323,13 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
     function recalcTotais() {
         var t = totaisItens();
         var frete = num('id_valor_frete');
-        var total = Math.max(t.liquido + frete, t.bruto === 0 && t.desc === 0 && t.acres === 0 && frete === 0 ? 0 : 0.01);
-        if (t.bruto === 0 && t.desc === 0 && t.acres === 0 && frete === 0) total = 0;
-        else total = Math.max(t.liquido + frete, 0.01);
+        var ipi = num('id_valor_ipi');
+        var seguro = num('id_valor_seguro');
+        var outras = num('id_valor_outras_despesas');
+        var extras = frete + ipi + seguro + outras;
+        var total;
+        if (t.bruto === 0 && t.desc === 0 && t.acres === 0 && extras === 0) total = 0;
+        else total = Math.max(t.liquido + extras, 0.01);
         setMoney('nfe_total_produtos', t.bruto);
         setMoney('nfe_total_desconto', t.desc);
         setMoney('nfe_total_acrescimo', t.acres);
@@ -334,14 +339,14 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         var pago = pags.reduce(function (s, p) { return s + (parseFloat(p.valor_pagamento) || 0); }, 0);
         var pagEl = document.getElementById('nfe-totais-pag');
         if (pagEl) {
-            var ok = itens.length && pags.length && Math.abs(pago - (t.liquido + frete)) < 0.05;
-            pagEl.textContent = 'Total: ' + brl(t.liquido + frete) + ' · Pagamentos: ' + brl(pago)
+            var ok = itens.length && pags.length && Math.abs(pago - (t.liquido + extras)) < 0.05;
+            pagEl.textContent = 'Total: ' + brl(t.liquido + extras) + ' · Pagamentos: ' + brl(pago)
                 + (itens.length && pags.length && !ok ? ' (a soma deve igualar o total)' : '');
             pagEl.style.color = (!itens.length || !pags.length) ? '#888' : (ok ? '#03dac6' : '#cf6679');
         }
         var inpPag = document.getElementById('nfe-comp-pag-valor');
         if (inpPag && !inpPag.dataset.manual) {
-            inpPag.value = money(Math.max(t.liquido + frete - pago, 0));
+            inpPag.value = money(Math.max(t.liquido + extras - pago, 0));
         }
     }
     function syncHidden() {
@@ -502,11 +507,12 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         pags.splice(parseInt(btn.dataset.idx, 10), 1);
         renderNfeListas();
     });
-    var freteEl = document.getElementById('id_valor_frete');
-    if (freteEl) {
-        freteEl.addEventListener('input', recalcTotais);
-        freteEl.addEventListener('change', recalcTotais);
-    }
+    ['id_valor_frete', 'id_valor_ipi', 'id_valor_seguro', 'id_valor_outras_despesas'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', recalcTotais);
+        el.addEventListener('change', recalcTotais);
+    });
     (itensInicial || []).forEach(function (i) {
         if (!i.produto_id) return;
         itens.push({
@@ -538,90 +544,171 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         if (c.length !== 4) return false;
         return c.charAt(1) === '6' && '567'.indexOf(c.charAt(2)) >= 0;
     }
-    function pesoKgDoNome(txt) {
-        var m = String(txt || '').match(/(\d+(?:[.,]\d+)?)\s*kg/i);
-        if (m) return parseFloat(String(m[1]).replace(',', '.')) || 0;
-        m = String(txt || '').match(/(?:^|[^A-Za-z0-9])P\s*(0?8|10|13|20|45|90)(?:\b|[^0-9])/i);
-        if (m) return parseFloat(m[1]) || 0;
-        return 0;
+    var PESO_VAZIO = { '13': 15, '20': 19, '45': 36 };
+    function tipoBotijaoItem(i) {
+        var p = produtoPorId(i.produto_id);
+        if (p && p.tipo_botijao) return String(p.tipo_botijao);
+        var m = String(nomeProduto(i.produto_id) || '').match(/(?:^|[^A-Za-z0-9])P\s*(13|20|45)(?:\b|[^0-9])/i);
+        return m ? String(parseInt(m[1], 10)) : '';
     }
     function autoCombustivelNfe() {
         var cf = cfop ? cfop.value : '';
-        if (!cfopCombustivel(cf)) return;
-        var trib = document.getElementById('id_tributacao_nfe');
-        if (trib && (trib.value === 'produto' || trib.value === 'csosn_102')) {
-            trib.value = 'cst_61_combustivel';
+        if (cfopCombustivel(cf)) {
+            var trib = document.getElementById('id_tributacao_nfe');
+            if (trib && (trib.value === 'produto' || trib.value === 'csosn_102')) {
+                trib.value = 'cst_61_combustivel';
+            }
         }
-        var kgTotal = 0;
-        var qtdTotal = 0;
+        var liquido = 0, bruto = 0, qtdVols = 0, temBotijao = false;
         itens.forEach(function (i) {
-            var qtd = parseFloat(i.quantidade) || 1;
-            qtdTotal += qtd;
-            kgTotal += pesoKgDoNome(nomeProduto(i.produto_id)) * qtd;
+            var tipo = tipoBotijaoItem(i);
+            var qtd = parseFloat(i.quantidade) || 0;
+            if (!tipo || qtd <= 0 || !PESO_VAZIO[tipo]) return;
+            temBotijao = true;
+            var liqUn = parseFloat(tipo);
+            var vazUn = PESO_VAZIO[tipo];
+            liquido += qtd * liqUn;
+            bruto += qtd * (liqUn + vazUn);
+            qtdVols += Math.round(qtd) || 0;
         });
-        if (!(kgTotal > 0)) return;
+        if (!temBotijao) return;
         var pesoL = document.getElementById('id_peso_liquido');
         var pesoB = document.getElementById('id_peso_bruto');
         var qvol = document.getElementById('id_quantidade_volumes');
-        if (pesoL && !(parseFloat(pesoL.value) > 0)) {
-            pesoL.value = kgTotal.toFixed(3);
-        }
-        if (pesoB && !(parseFloat(pesoB.value) > 0)) {
-            pesoB.value = (kgTotal * 2.077).toFixed(3);
-        }
-        if (qvol && !(parseInt(qvol.value, 10) > 0)) {
-            qvol.value = String(Math.max(1, Math.round(qtdTotal)));
-        }
+        if (pesoL && !pesoL.dataset.manual) pesoL.value = liquido.toFixed(3);
+        if (pesoB && !pesoB.dataset.manual) pesoB.value = bruto.toFixed(3);
+        if (qvol && !qvol.dataset.manual) qvol.value = String(Math.max(1, qtdVols));
     }
+    ['id_peso_liquido', 'id_peso_bruto', 'id_quantidade_volumes'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', function () { el.dataset.manual = '1'; });
+    });
     autoCombustivelNfe();
 
-    var modalNat = document.getElementById('modal-nova-natureza');
-    var btnNovaNat = document.getElementById('btn-nova-natureza');
-    var btnSalvarNat = document.getElementById('btn-modal-nat-salvar');
-    var btnCancelNat = document.getElementById('btn-modal-nat-cancelar');
-    function fecharNat() { if (modalNat) modalNat.classList.remove('aberto'); }
-    if (btnNovaNat) btnNovaNat.addEventListener('click', function () {
-        if (!modalNat) return;
-        document.getElementById('modal_nat_cfop').value = cfop ? cfop.value : '';
-        document.getElementById('modal_nat_desc').value = '';
-        modalNat.classList.add('aberto');
-    });
-    if (btnCancelNat) btnCancelNat.addEventListener('click', fecharNat);
-    if (modalNat) modalNat.addEventListener('click', function (e) { if (e.target === modalNat) fecharNat(); });
-    if (btnSalvarNat) {
-        btnSalvarNat.addEventListener('click', async function () {
-            btnSalvarNat.disabled = true;
-            try {
-                var resp = await fetch('{% url "fiscal_natureza_criar" %}', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
-                    },
-                    body: JSON.stringify({
-                        cfop: document.getElementById('modal_nat_cfop').value.trim(),
-                        descricao: document.getElementById('modal_nat_desc').value.trim(),
-                        tributacao: document.getElementById('modal_nat_trib').value
-                    })
+    var modalImport = document.getElementById('modal-importar-cadastro');
+    var listaImport = document.getElementById('modal-importar-lista');
+    var vazioImport = document.getElementById('modal-importar-vazio');
+    var tituloImport = document.getElementById('modal-importar-titulo');
+    var tipoImportAtual = '';
+    function fecharImport() { if (modalImport) modalImport.classList.remove('aberto'); }
+    function setVal(id, val) {
+        var el = document.getElementById(id);
+        if (!el || val === undefined || val === null) return;
+        el.value = val;
+        if (el.dataset) delete el.dataset.manual;
+    }
+    function aplicarImportacao(tipo, item) {
+        if (tipo === 'destinatario') {
+            setVal('id_nome_destinatario', item.nome || item.nome_destinatario);
+            setVal('id_cnpj_destinatario', item.cnpj || item.cnpj_destinatario);
+            setVal('id_cpf_destinatario', item.cpf || item.cpf_destinatario);
+            setVal('id_indicador_ie_destinatario', item.indicador_ie || item.indicador_ie_destinatario || '9');
+            setVal('id_inscricao_estadual_destinatario', item.inscricao_estadual || item.inscricao_estadual_destinatario);
+            setVal('id_cep', item.cep);
+            setVal('id_logradouro', item.logradouro);
+            setVal('id_numero', item.numero);
+            setVal('id_complemento', item.complemento);
+            setVal('id_bairro', item.bairro);
+            setVal('id_municipio', item.municipio);
+            setVal('id_uf', item.uf);
+            setVal('id_codigo_municipio', item.codigo_municipio);
+            if (typeof syncIeField === 'function') syncIeField();
+        } else if (tipo === 'natureza') {
+            if (sel) {
+                var exists = false;
+                Array.prototype.forEach.call(sel.options, function (o) {
+                    if (o.value === item.cfop) exists = true;
                 });
-                var data = await resp.json();
-                if (!resp.ok) { alert(data.erro || 'Erro ao salvar natureza.'); return; }
-                if (sel) {
+                if (!exists) {
                     var opt = document.createElement('option');
-                    opt.value = data.cfop;
-                    opt.textContent = data.label;
+                    opt.value = item.cfop;
+                    opt.textContent = item.rotulo || (item.cfop + ' — ' + item.descricao);
                     sel.appendChild(opt);
-                    sel.value = data.cfop;
-                    if (cfop) cfop.value = data.cfop;
                 }
-                fecharNat();
-            } catch (err) {
-                alert('Erro de rede.');
-            } finally {
-                btnSalvarNat.disabled = false;
+                sel.value = item.cfop;
             }
+            if (cfop) cfop.value = item.cfop;
+            if (item.tributacao) setVal('id_tributacao_nfe', item.tributacao);
+            autoCombustivelNfe();
+        } else if (tipo === 'totais') {
+            setVal('id_valor_ipi', item.valor_ipi);
+            setVal('id_valor_frete', item.valor_frete);
+            setVal('id_valor_seguro', item.valor_seguro);
+            setVal('id_valor_outras_despesas', item.valor_outras_despesas);
+            recalcTotais();
+        } else if (tipo === 'transportador') {
+            setVal('id_transportador_nome', item.nome || item.transportador_nome);
+            setVal('id_transportador_cnpj', item.cnpj || item.transportador_cnpj);
+            setVal('id_transportador_cpf', item.cpf || item.transportador_cpf);
+            setVal('id_transportador_ie', item.inscricao_estadual || item.transportador_ie);
+            setVal('id_transportador_endereco', item.endereco || item.transportador_endereco);
+            setVal('id_transportador_municipio', item.municipio || item.transportador_municipio);
+            setVal('id_transportador_uf', item.uf || item.transportador_uf);
+            setVal('id_placa_veiculo', item.placa || item.placa_veiculo);
+            setVal('id_uf_veiculo', item.uf_veiculo);
+            setVal('id_codigo_antt', item.codigo_antt);
+            if (item.modalidade_frete) setVal('id_modalidade_frete', item.modalidade_frete);
+        } else if (tipo === 'volumes') {
+            if (item.quantidade || item.quantidade_volumes) {
+                setVal('id_quantidade_volumes', item.quantidade || item.quantidade_volumes);
+            }
+            setVal('id_especie_volumes', item.especie || item.especie_volumes);
+            setVal('id_marca_volumes', item.marca || item.marca_volumes);
+            setVal('id_numeracao_volumes', item.numeracao || item.numeracao_volumes);
+        }
+        fecharImport();
+    }
+    function abrirImportacao(tipo) {
+        tipoImportAtual = tipo;
+        var titulos = {
+            destinatario: 'Importar destinatário',
+            natureza: 'Importar natureza',
+            totais: 'Importar totais',
+            transportador: 'Importar transportador',
+            volumes: 'Importar volumes'
+        };
+        if (tituloImport) tituloImport.innerHTML = '<i class="fas fa-download"></i> ' + (titulos[tipo] || 'Importar');
+        if (listaImport) listaImport.innerHTML = '<p style="color:#888;">Carregando…</p>';
+        if (vazioImport) vazioImport.style.display = 'none';
+        if (modalImport) modalImport.classList.add('aberto');
+        fetch('{% url "fiscal_cadastro_api" "destinatario" %}'.replace('destinatario', tipo), {
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        }).then(function (r) { return r.json(); }).then(function (data) {
+            var itensCad = data.itens || [];
+            if (!itensCad.length) {
+                if (listaImport) listaImport.innerHTML = '';
+                if (vazioImport) vazioImport.style.display = '';
+                return;
+            }
+            if (vazioImport) vazioImport.style.display = 'none';
+            var html = '';
+            itensCad.forEach(function (it) {
+                html += '<button type="button" class="btn js-pick-import" data-id="' + it.id + '" style="display:block;width:100%;text-align:left;margin:0 0 8px;background:#2a2a2a;color:#eee;border:1px solid #444;">'
+                    + '<strong>' + (it.rotulo || ('#' + it.id)) + '</strong></button>';
+            });
+            listaImport.innerHTML = html;
+            listaImport.querySelectorAll('.js-pick-import').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var id = btn.getAttribute('data-id');
+                    var item = itensCad.find(function (x) { return String(x.id) === String(id); });
+                    if (item) aplicarImportacao(tipoImportAtual, item);
+                });
+            });
+        }).catch(function () {
+            if (listaImport) listaImport.innerHTML = '<p style="color:#cf6679;">Falha ao carregar.</p>';
         });
     }
+    document.querySelectorAll('[data-importar]').forEach(function (btn) {
+        btn.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            abrirImportacao(btn.getAttribute('data-importar'));
+        });
+    });
+    var btnCancelImport = document.getElementById('btn-modal-importar-cancelar');
+    if (btnCancelImport) btnCancelImport.addEventListener('click', fecharImport);
+    if (modalImport) modalImport.addEventListener('click', function (e) { if (e.target === modalImport) fecharImport(); });
 
     var indIe = document.getElementById('id_indicador_ie_destinatario');
     var wrapIe = document.getElementById('wrap_ie_destinatario');
@@ -689,62 +776,6 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         });
     }
 
-    var modal = document.getElementById('modal-novo-cliente');
-    var btnNovo = document.getElementById('btn-novo-cliente');
-    var btnSalvar = document.getElementById('btn-modal-cliente-salvar');
-    var btnCancelar = document.getElementById('btn-modal-cliente-cancelar');
-    function fecharModal() { if (modal) modal.classList.remove('aberto'); }
-    function abrirModal() {
-        if (!modal) return;
-        ['modal_cliente_nome', 'modal_cliente_whatsapp', 'modal_cliente_endereco', 'modal_cliente_bairro'].forEach(function (id) {
-            var e = document.getElementById(id);
-            if (e) e.value = '';
-        });
-        modal.classList.add('aberto');
-        document.getElementById('modal_cliente_nome').focus();
-    }
-    if (btnNovo) btnNovo.addEventListener('click', abrirModal);
-    if (btnCancelar) btnCancelar.addEventListener('click', fecharModal);
-    if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) fecharModal(); });
-    if (btnSalvar) {
-        btnSalvar.addEventListener('click', async function () {
-            var nome = document.getElementById('modal_cliente_nome').value.trim();
-            if (!nome) { alert('Informe o nome do cliente.'); return; }
-            btnSalvar.disabled = true;
-            try {
-                var resp = await fetch('{% url "api_criar_cliente_pdv" %}', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
-                    },
-                    body: JSON.stringify({
-                        nome: nome,
-                        whatsapp: document.getElementById('modal_cliente_whatsapp').value.trim(),
-                        endereco: document.getElementById('modal_cliente_endereco').value.trim(),
-                        bairro: document.getElementById('modal_cliente_bairro').value.trim()
-                    })
-                });
-                var data = await resp.json();
-                if (!resp.ok) { alert(data.erro || 'Não foi possível cadastrar.'); return; }
-                var opt = document.createElement('option');
-                opt.value = data.nome;
-                opt.dataset.endereco = data.endereco || '';
-                opt.dataset.bairro = data.bairro || '';
-                datalist.appendChild(opt);
-                if (nomeInput) nomeInput.value = data.nome;
-                var log = document.getElementById('id_logradouro');
-                var bairro = document.getElementById('id_bairro');
-                if (log && data.endereco) log.value = data.endereco;
-                if (bairro && data.bairro) bairro.value = data.bairro;
-                fecharModal();
-            } catch (err) {
-                alert('Erro de rede.');
-            } finally {
-                btnSalvar.disabled = false;
-            }
-        });
-    }
 })();
 </script>
 {% endblock %}

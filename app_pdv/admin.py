@@ -283,6 +283,18 @@ class LojaAdmin(admin.ModelAdmin):
             for aviso in resultado.avisos:
                 messages.warning(request, aviso)
             if resultado.produtos_criados:
+                extra_nfe = ''
+                nfe_total = (
+                    resultado.nfe_destinatarios + resultado.nfe_transportadores
+                    + resultado.nfe_volumes + resultado.nfe_totais + resultado.nfe_naturezas
+                )
+                if nfe_total:
+                    extra_nfe = (
+                        f' Cadastros NF-e: {resultado.nfe_destinatarios} destinatário(s), '
+                        f'{resultado.nfe_transportadores} transportador(es), '
+                        f'{resultado.nfe_volumes} volume(s), {resultado.nfe_totais} totais, '
+                        f'{resultado.nfe_naturezas} natureza(s).'
+                    )
                 messages.success(
                     request,
                     (
@@ -290,6 +302,7 @@ class LojaAdmin(admin.ModelAdmin):
                         f'para "{loja.nome}". '
                         f'{resultado.fiscais_copiados} com parâmetros fiscais, '
                         f'{resultado.itens_estoque_criados} item(ns) de estoque (zerados).'
+                        f'{extra_nfe}'
                     ),
                 )
             else:

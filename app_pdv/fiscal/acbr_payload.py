@@ -69,6 +69,10 @@ def _transp(cfg, payload: dict, *, tipo: str) -> dict:
             v['qVol'] = int(vol['quantidade'])
         if vol.get('especie'):
             v['esp'] = str(vol['especie'])[:60]
+        if vol.get('marca'):
+            v['marca'] = str(vol['marca'])[:60]
+        if vol.get('numeracao'):
+            v['nVol'] = str(vol['numeracao'])[:60]
         if vol.get('peso_liquido'):
             v['pesoL'] = round(float(vol['peso_liquido']), 3)
         if vol.get('peso_bruto'):
@@ -77,6 +81,16 @@ def _transp(cfg, payload: dict, *, tipo: str) -> dict:
             vols.append(v)
     if vols:
         transp['vol'] = vols
+    placa = (tr.get('placa') or '').strip().upper().replace('-', '')
+    if placa and transp['modFrete'] != 9:
+        veic = {'placa': placa[:7]}
+        uf_v = (tr.get('uf_veiculo') or tr.get('UF') or '').strip().upper()[:2]
+        if uf_v:
+            veic['UF'] = uf_v
+        antt = (tr.get('codigo_antt') or tr.get('RNTC') or '').strip()
+        if antt:
+            veic['RNTC'] = antt[:20]
+        transp['veicTransp'] = veic
     return transp
 
 
@@ -119,12 +133,13 @@ def _pis_cofins(item: dict, qual: str) -> dict:
     return {f'{prefixo}Outr': {'CST': cst, 'vBC': base, f'p{prefixo}': aliq, f'v{prefixo}': valor}}
 
 
-def _icmstot(itens, v_prod, v_desc, v_outro, v_nf) -> dict:
+def _icmstot(itens, v_prod, v_desc, v_outro, v_nf, *, v_frete=0, v_seg=0, v_ipi=0) -> dict:
     tot = {
         'vBC': 0, 'vICMS': 0, 'vICMSDeson': 0, 'vFCP': 0,
         'vBCST': 0, 'vST': 0, 'vFCPST': 0, 'vFCPSTRet': 0,
-        'vProd': v_prod, 'vFrete': 0, 'vSeg': 0, 'vDesc': v_desc,
-        'vII': 0, 'vIPI': 0, 'vIPIDevol': 0, 'vPIS': 0, 'vCOFINS': 0,
+        'vProd': v_prod, 'vFrete': round(_num(v_frete), 2), 'vSeg': round(_num(v_seg), 2),
+        'vDesc': v_desc,
+        'vII': 0, 'vIPI': round(_num(v_ipi), 2), 'vIPIDevol': 0, 'vPIS': 0, 'vCOFINS': 0,
         'vOutro': v_outro, 'vNF': v_nf,
     }
     q_mono = round(sum(_num(it.get('icms_base_calculo_mono_retido')) for it in itens), 4)
@@ -203,7 +218,10 @@ def pedido_emissao(cfg: FiscalConfig, payload: dict, *, tipo: str, ref: str, num
         v_outro = round(_num(payload.get('valor_outras_despesas')), 2)
         if v_outro and dets:
             dets[0]['prod']['vOutro'] = v_outro
-    v_nf = round(max(v_prod - v_desc + v_outro, 0), 2)
+    v_frete = round(_num(payload.get('valor_frete')), 2)
+    v_seg = round(_num(payload.get('valor_seguro')), 2)
+    v_ipi = round(_num(payload.get('valor_ipi')), 2)
+    v_nf = round(max(v_prod - v_desc + v_outro + v_frete + v_seg + v_ipi, 0), 2)
     cnpj = ''.join(c for c in (payload.get('cnpj_emitente') or cfg.cnpj or '') if c.isdigit())
     if len(cnpj) != 14:
         raise ValueError('CNPJ do emitente inválido ou não configurado.')
@@ -240,7 +258,12 @@ def pedido_emissao(cfg: FiscalConfig, payload: dict, *, tipo: str, ref: str, num
             'CRT': int(cfg.crt or 1),
         },
         'det': dets,
-        'total': {'ICMSTot': _icmstot(itens, v_prod, v_desc, v_outro, v_nf)},
+        'total': {
+            'ICMSTot': _icmstot(
+                itens, v_prod, v_desc, v_outro, v_nf,
+                v_frete=v_frete, v_seg=v_seg, v_ipi=v_ipi,
+            ),
+        },
         'transp': _transp(cfg, payload, tipo=tipo),
         'pag': {'detPag': pagamentos},
     }

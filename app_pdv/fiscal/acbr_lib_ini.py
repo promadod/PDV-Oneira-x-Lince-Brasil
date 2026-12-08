@@ -158,6 +158,16 @@ def _secoes_transporte(payload: dict) -> list[str]:
             pairs['pesoB'] = f'{float(vol["peso_bruto"]):.3f}'
         if pairs:
             secoes.append(_section(f'Volume{i:03d}', pairs))
+    placa = (tr.get('placa') or '').strip().upper().replace('-', '')
+    if placa and mod != '9':
+        veic = {'placa': placa[:7]}
+        uf_v = (tr.get('uf_veiculo') or '').strip().upper()[:2]
+        if uf_v:
+            veic['UF'] = uf_v
+        antt = (tr.get('codigo_antt') or '').strip()
+        if antt:
+            veic['RNTC'] = antt[:20]
+        secoes.append(_section('Veiculo', veic))
     return secoes
 
 

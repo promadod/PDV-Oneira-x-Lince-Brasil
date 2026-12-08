@@ -422,6 +422,97 @@ class EmitirNFeForm(forms.Form):
         label='Peso líquido (kg)',
         widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.001', 'id': 'id_peso_liquido'}),
     )
+    valor_ipi = forms.DecimalField(
+        required=False,
+        min_value=Decimal('0'),
+        initial=Decimal('0'),
+        decimal_places=2,
+        label='Valor do IPI (R$)',
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'id': 'id_valor_ipi'}),
+    )
+    valor_seguro = forms.DecimalField(
+        required=False,
+        min_value=Decimal('0'),
+        initial=Decimal('0'),
+        decimal_places=2,
+        label='Valor do seguro (R$)',
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'id': 'id_valor_seguro'}),
+    )
+    valor_outras_despesas = forms.DecimalField(
+        required=False,
+        min_value=Decimal('0'),
+        initial=Decimal('0'),
+        decimal_places=2,
+        label='Outras despesas (R$)',
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'id': 'id_valor_outras_despesas'}),
+    )
+    especie_volumes = forms.CharField(
+        required=False,
+        label='Espécie',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_especie_volumes', 'placeholder': 'Ex.: GLP'}),
+    )
+    marca_volumes = forms.CharField(
+        required=False,
+        label='Marca',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_marca_volumes', 'placeholder': 'Ex.: SUPER'}),
+    )
+    numeracao_volumes = forms.CharField(
+        required=False,
+        label='Numeração',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_numeracao_volumes'}),
+    )
+    transportador_nome = forms.CharField(
+        required=False,
+        label='Razão social transportador',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_transportador_nome'}),
+    )
+    transportador_cnpj = forms.CharField(
+        required=False,
+        label='CNPJ transportador',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_transportador_cnpj'}),
+    )
+    transportador_cpf = forms.CharField(
+        required=False,
+        label='CPF transportador',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_transportador_cpf'}),
+    )
+    transportador_ie = forms.CharField(
+        required=False,
+        label='IE transportador',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_transportador_ie'}),
+    )
+    transportador_endereco = forms.CharField(
+        required=False,
+        label='Endereço transportador',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_transportador_endereco'}),
+    )
+    transportador_municipio = forms.CharField(
+        required=False,
+        label='Município transportador',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_transportador_municipio'}),
+    )
+    transportador_uf = forms.CharField(
+        required=False,
+        max_length=2,
+        label='UF transportador',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'maxlength': '2', 'id': 'id_transportador_uf'}),
+    )
+    placa_veiculo = forms.CharField(
+        required=False,
+        label='Placa do veículo',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_placa_veiculo'}),
+    )
+    uf_veiculo = forms.CharField(
+        required=False,
+        max_length=2,
+        label='UF da placa',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'maxlength': '2', 'id': 'id_uf_veiculo'}),
+    )
+    codigo_antt = forms.CharField(
+        required=False,
+        label='Código ANTT',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_codigo_antt'}),
+    )
 
     def __init__(self, *args, loja=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -617,12 +708,24 @@ class EmitirNFeForm(forms.Form):
                     )
                 peso_total += q_kg
                 qtd_total += float(linha.get('quantidade') or 0)
-            if not peso_form and peso_total > 0:
+            from .nfe_cadastro import calcular_pesos_itens_nfe
+
+            pesos_auto = calcular_pesos_itens_nfe(itens)
+            if not peso_form and pesos_auto['detectou_botijao']:
+                cleaned['peso_liquido'] = pesos_auto['peso_liquido']
+            elif not peso_form and peso_total > 0:
                 cleaned['peso_liquido'] = peso_total
             if not int(cleaned.get('quantidade_volumes') or 0):
-                cleaned['quantidade_volumes'] = max(1, int(round(qtd_total)) or 1)
-            if not float(cleaned.get('peso_bruto') or 0) and peso_total > 0:
-                cleaned['peso_bruto'] = round(peso_total * 2.077, 3)
+                if pesos_auto['quantidade_volumes']:
+                    cleaned['quantidade_volumes'] = pesos_auto['quantidade_volumes']
+                else:
+                    cleaned['quantidade_volumes'] = max(1, int(round(qtd_total)) or 1)
+            if not float(cleaned.get('peso_bruto') or 0):
+                if pesos_auto['detectou_botijao']:
+                    cleaned['peso_bruto'] = pesos_auto['peso_bruto']
+                elif peso_total > 0:
+                    # Fallback genérico: líquido + estimativa quando não é P13/P20/P45.
+                    cleaned['peso_bruto'] = round(peso_total * 2.077, 3)
             trib = cleaned.get('tributacao_nfe') or 'produto'
             if trib in ('produto', 'csosn_102'):
                 cleaned['tributacao_nfe'] = 'cst_61_combustivel'
@@ -978,9 +1081,25 @@ def dados_edicao_nfe(doc) -> dict:
         'codigo_municipio': payload.get('codigo_municipio_destinatario') or payload.get('codigo_municipio') or '',
         'modalidade_frete': str(payload.get('modalidade_frete') or '9'),
         'valor_frete': payload.get('valor_frete') or 0,
+        'valor_ipi': payload.get('valor_ipi') or 0,
+        'valor_seguro': payload.get('valor_seguro') or 0,
+        'valor_outras_despesas': payload.get('valor_outras_despesas') or 0,
         'quantidade_volumes': vol.get('quantidade') or 0,
         'peso_bruto': vol.get('peso_bruto') or 0,
         'peso_liquido': vol.get('peso_liquido') or 0,
+        'especie_volumes': vol.get('especie') or '',
+        'marca_volumes': vol.get('marca') or '',
+        'numeracao_volumes': vol.get('numeracao') or '',
+        'transportador_nome': (payload.get('transportador') or {}).get('nome') or '',
+        'transportador_cnpj': (payload.get('transportador') or {}).get('cnpj') or '',
+        'transportador_cpf': (payload.get('transportador') or {}).get('cpf') or '',
+        'transportador_ie': (payload.get('transportador') or {}).get('inscricao_estadual') or '',
+        'transportador_endereco': (payload.get('transportador') or {}).get('endereco') or '',
+        'transportador_municipio': (payload.get('transportador') or {}).get('municipio') or '',
+        'transportador_uf': (payload.get('transportador') or {}).get('uf') or '',
+        'placa_veiculo': (payload.get('transportador') or {}).get('placa') or '',
+        'uf_veiculo': (payload.get('transportador') or {}).get('uf_veiculo') or '',
+        'codigo_antt': (payload.get('transportador') or {}).get('codigo_antt') or '',
     }
 
 

@@ -1,0 +1,259 @@
+{% extends 'base.html' %}
+{% block title %}Cadastro NF-e{% endblock %}
+{% block content %}
+{% include 'app_pdv/fiscal/_nav.html' %}
+
+<style>
+.nfe-accordion {
+    margin-bottom: 12px; border-radius: 10px; overflow: hidden;
+    border: 1px solid rgba(21, 160, 165, 0.45);
+    background: rgba(21, 160, 165, 0.05);
+}
+.nfe-accordion summary {
+    list-style: none; cursor: pointer; padding: 14px 18px; font-weight: 600; color: #f2f2f2;
+    display: flex; justify-content: space-between; align-items: center;
+    background: linear-gradient(90deg, rgba(21, 160, 165, 0.28) 0%, rgba(21, 160, 165, 0.08) 55%, rgba(30, 30, 30, 0.9) 100%);
+    border-left: 4px solid var(--accent, #15a0a5);
+}
+.nfe-accordion summary::-webkit-details-marker { display: none; }
+.nfe-accordion-body { padding: 16px 18px 20px; background: rgba(0,0,0,0.2); }
+.nfe-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.nfe-grid .span-2 { grid-column: 1 / -1; }
+.nfe-hint { font-size: 0.85em; color: #888; margin: 6px 0 0; }
+.cad-lista { list-style: none; padding: 0; margin: 12px 0 0; }
+.cad-lista li {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 10px 12px; border-bottom: 1px solid #333; color: #ddd;
+}
+.cad-lista li strong { color: #eee; }
+.cad-lista .cad-acoes { display: flex; gap: 8px; flex-shrink: 0; }
+.cad-form-box {
+    margin-top: 14px; padding: 14px; border-radius: 8px; border: 1px solid #333; background: #1a1a1a;
+}
+label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
+@media (max-width: 700px) { .nfe-grid { grid-template-columns: 1fr; } }
+</style>
+
+<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+    <div>
+        <h2 style="margin:0;">Cadastro NF-e</h2>
+        <p style="color:#aaa;margin:8px 0 0;">Preencha uma vez e importe nos cards de <a href="{% url 'fiscal_emitir_nfe' %}" style="color:#03dac6;">Emitir NF-e</a> pelo botão +.</p>
+    </div>
+</div>
+
+<details class="nfe-accordion" open>
+    <summary>Destinatários <span style="color:#03dac6;font-weight:600;">{{ destinatarios|length }}</span></summary>
+    <div class="nfe-accordion-body">
+        <p class="nfe-hint">Clientes/fornecedores para importar no card Destinatário.</p>
+        <div class="cad-form-box" data-tipo="destinatario">
+            <div class="nfe-grid">
+                <div><label>Apelido</label><input class="form-control" name="apelido" placeholder="Ex.: Supergas"></div>
+                <div><label>Nome / razão social *</label><input class="form-control" name="nome" required></div>
+                <div><label>CNPJ</label><input class="form-control" name="cnpj"></div>
+                <div><label>CPF</label><input class="form-control" name="cpf"></div>
+                <div><label>Indicador IE</label>
+                    <select class="form-control" name="indicador_ie">
+                        <option value="1">1 — Contribuinte</option>
+                        <option value="2">2 — Isento</option>
+                        <option value="9" selected>9 — Não contribuinte</option>
+                    </select>
+                </div>
+                <div><label>IE</label><input class="form-control" name="inscricao_estadual"></div>
+                <div><label>CEP</label><input class="form-control" name="cep"></div>
+                <div><label>Número</label><input class="form-control" name="numero"></div>
+                <div class="span-2"><label>Logradouro</label><input class="form-control" name="logradouro"></div>
+                <div><label>Complemento</label><input class="form-control" name="complemento"></div>
+                <div><label>Bairro</label><input class="form-control" name="bairro"></div>
+                <div><label>Município</label><input class="form-control" name="municipio"></div>
+                <div><label>UF</label><input class="form-control" name="uf" maxlength="2"></div>
+                <div><label>Cód. município IBGE</label><input class="form-control" name="codigo_municipio"></div>
+                <div><label>Telefone</label><input class="form-control" name="telefone"></div>
+            </div>
+            <div style="margin-top:12px;"><button type="button" class="btn cad-salvar" style="background:#15a0a5;color:#000;">Salvar destinatário</button></div>
+        </div>
+        <ul class="cad-lista" id="lista-destinatario">
+            {% for item in destinatarios %}
+            <li data-id="{{ item.id }}"><div><strong>{{ item.rotulo }}</strong><br><span style="color:#888;font-size:0.85em;">{{ item.cnpj|default:item.cpf|default:"—" }} · {{ item.municipio }} {{ item.uf }}</span></div>
+                <div class="cad-acoes"><button type="button" class="btn cad-excluir" data-tipo="destinatario" data-id="{{ item.id }}" style="background:#555;color:#fff;">Excluir</button></div></li>
+            {% empty %}
+            <li style="color:#888;">Nenhum destinatário cadastrado.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</details>
+
+<details class="nfe-accordion" open>
+    <summary>Naturezas da operação <span style="color:#03dac6;font-weight:600;">{{ naturezas|length }}</span></summary>
+    <div class="nfe-accordion-body">
+        <div class="cad-form-box" data-tipo="natureza">
+            <div class="nfe-grid">
+                <div><label>CFOP *</label><input class="form-control" name="cfop" maxlength="4" placeholder="5667"></div>
+                <div><label>Descrição *</label><input class="form-control" name="descricao"></div>
+                <div class="span-2"><label>Tributação</label>
+                    <select class="form-control" name="tributacao">
+                        {% for val, label in tributacao_choices %}
+                        <option value="{{ val }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div style="margin-top:12px;"><button type="button" class="btn cad-salvar" style="background:#15a0a5;color:#000;">Salvar natureza</button></div>
+        </div>
+        <ul class="cad-lista" id="lista-natureza">
+            {% for item in naturezas %}
+            <li data-id="{{ item.id }}"><div><strong>{{ item.rotulo }}</strong></div>
+                <div class="cad-acoes"><button type="button" class="btn cad-excluir" data-tipo="natureza" data-id="{{ item.id }}" style="background:#555;color:#fff;">Excluir</button></div></li>
+            {% empty %}
+            <li style="color:#888;">Nenhuma natureza cadastrada.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</details>
+
+<details class="nfe-accordion">
+    <summary>Cálculo / totais (presets) <span style="color:#03dac6;font-weight:600;">{{ totais_lista|length }}</span></summary>
+    <div class="nfe-accordion-body">
+        <p class="nfe-hint">Valores padrão editáveis (IPI, frete, seguro…). ICMS/PIS/COFINS seguem o cadastro fiscal do produto.</p>
+        <div class="cad-form-box" data-tipo="totais">
+            <div class="nfe-grid">
+                <div class="span-2"><label>Apelido</label><input class="form-control" name="apelido" placeholder="Ex.: Troca GLP" value="Padrão"></div>
+                <div><label>Valor IPI</label><input class="form-control" name="valor_ipi" type="number" step="0.01" value="0"></div>
+                <div><label>Valor frete</label><input class="form-control" name="valor_frete" type="number" step="0.01" value="0"></div>
+                <div><label>Valor seguro</label><input class="form-control" name="valor_seguro" type="number" step="0.01" value="0"></div>
+                <div><label>Desconto</label><input class="form-control" name="valor_desconto" type="number" step="0.01" value="0"></div>
+                <div><label>Outras despesas</label><input class="form-control" name="valor_outras_despesas" type="number" step="0.01" value="0"></div>
+            </div>
+            <div style="margin-top:12px;"><button type="button" class="btn cad-salvar" style="background:#15a0a5;color:#000;">Salvar totais</button></div>
+        </div>
+        <ul class="cad-lista" id="lista-totais">
+            {% for item in totais_lista %}
+            <li data-id="{{ item.id }}"><div><strong>{{ item.rotulo }}</strong><br><span style="color:#888;font-size:0.85em;">IPI R$ {{ item.valor_ipi }} · Frete R$ {{ item.valor_frete }}</span></div>
+                <div class="cad-acoes"><button type="button" class="btn cad-excluir" data-tipo="totais" data-id="{{ item.id }}" style="background:#555;color:#fff;">Excluir</button></div></li>
+            {% empty %}
+            <li style="color:#888;">Nenhum preset de totais.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</details>
+
+<details class="nfe-accordion" open>
+    <summary>Transportadores <span style="color:#03dac6;font-weight:600;">{{ transportadores|length }}</span></summary>
+    <div class="nfe-accordion-body">
+        <div class="cad-form-box" data-tipo="transportador">
+            <div class="nfe-grid">
+                <div><label>Apelido</label><input class="form-control" name="apelido"></div>
+                <div><label>Razão social</label><input class="form-control" name="nome"></div>
+                <div><label>CNPJ</label><input class="form-control" name="cnpj"></div>
+                <div><label>CPF</label><input class="form-control" name="cpf"></div>
+                <div><label>IE</label><input class="form-control" name="inscricao_estadual"></div>
+                <div><label>Frete por conta</label>
+                    <select class="form-control" name="modalidade_frete">
+                        {% for val, label in frete_choices %}
+                        <option value="{{ val }}"{% if val == '0' %} selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="span-2"><label>Endereço</label><input class="form-control" name="endereco"></div>
+                <div><label>Município</label><input class="form-control" name="municipio"></div>
+                <div><label>UF</label><input class="form-control" name="uf" maxlength="2"></div>
+                <div><label>Placa</label><input class="form-control" name="placa"></div>
+                <div><label>UF placa</label><input class="form-control" name="uf_veiculo" maxlength="2"></div>
+                <div><label>Código ANTT</label><input class="form-control" name="codigo_antt"></div>
+                <div class="span-2">
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                        <input type="checkbox" name="eh_emitente" value="1"> Usar dados fiscais desta loja (emitente)
+                    </label>
+                </div>
+            </div>
+            <div style="margin-top:12px;"><button type="button" class="btn cad-salvar" style="background:#15a0a5;color:#000;">Salvar transportador</button></div>
+        </div>
+        <ul class="cad-lista" id="lista-transportador">
+            {% for item in transportadores %}
+            <li data-id="{{ item.id }}"><div><strong>{{ item.rotulo }}</strong><br><span style="color:#888;font-size:0.85em;">{{ item.cnpj|default:"—" }} · {{ item.municipio }} {{ item.uf }}{% if item.eh_emitente %} · emitente{% endif %}</span></div>
+                <div class="cad-acoes"><button type="button" class="btn cad-excluir" data-tipo="transportador" data-id="{{ item.id }}" style="background:#555;color:#fff;">Excluir</button></div></li>
+            {% empty %}
+            <li style="color:#888;">Nenhum transportador cadastrado.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</details>
+
+<details class="nfe-accordion" open>
+    <summary>Volumes <span style="color:#03dac6;font-weight:600;">{{ volumes_lista|length }}</span></summary>
+    <div class="nfe-accordion-body">
+        <p class="nfe-hint">Espécie/marca/numeração (ex.: GLP / SUPER). Pesos bruto e líquido são calculados na emissão para P13/P20/P45.</p>
+        <div class="cad-form-box" data-tipo="volumes">
+            <div class="nfe-grid">
+                <div><label>Apelido</label><input class="form-control" name="apelido" placeholder="Ex.: GLP troca"></div>
+                <div><label>Qtd volumes (opcional)</label><input class="form-control" name="quantidade" type="number" min="0" value="0"></div>
+                <div><label>Espécie</label><input class="form-control" name="especie" placeholder="GLP"></div>
+                <div><label>Marca</label><input class="form-control" name="marca" placeholder="SUPER"></div>
+                <div class="span-2"><label>Numeração</label><input class="form-control" name="numeracao"></div>
+            </div>
+            <div style="margin-top:12px;"><button type="button" class="btn cad-salvar" style="background:#15a0a5;color:#000;">Salvar volumes</button></div>
+        </div>
+        <ul class="cad-lista" id="lista-volumes">
+            {% for item in volumes_lista %}
+            <li data-id="{{ item.id }}"><div><strong>{{ item.rotulo }}</strong><br><span style="color:#888;font-size:0.85em;">{{ item.especie }} · {{ item.marca }}</span></div>
+                <div class="cad-acoes"><button type="button" class="btn cad-excluir" data-tipo="volumes" data-id="{{ item.id }}" style="background:#555;color:#fff;">Excluir</button></div></li>
+            {% empty %}
+            <li style="color:#888;">Nenhum preset de volumes.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</details>
+
+<script>
+(function () {
+    function csrf() {
+        var el = document.querySelector('[name=csrfmiddlewaretoken]');
+        if (el) return el.value;
+        var m = document.cookie.match(/csrftoken=([^;]+)/);
+        return m ? m[1] : '';
+    }
+    function coletar(box) {
+        var data = {};
+        box.querySelectorAll('input, select, textarea').forEach(function (el) {
+            if (!el.name) return;
+            if (el.type === 'checkbox') data[el.name] = el.checked;
+            else data[el.name] = el.value;
+        });
+        return data;
+    }
+    document.querySelectorAll('.cad-salvar').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var box = btn.closest('.cad-form-box');
+            var tipo = box.getAttribute('data-tipo');
+            btn.disabled = true;
+            fetch('{% url "fiscal_cadastro_api" "destinatario" %}'.replace('destinatario', tipo), {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf()},
+                body: JSON.stringify(coletar(box))
+            }).then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
+              .then(function (res) {
+                  if (!res.ok) { alert(res.j.erro || 'Erro ao salvar'); return; }
+                  location.reload();
+              })
+              .catch(function () { alert('Falha de rede'); })
+              .finally(function () { btn.disabled = false; });
+        });
+    });
+    document.querySelectorAll('.cad-excluir').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            if (!confirm('Excluir este cadastro?')) return;
+            var tipo = btn.getAttribute('data-tipo');
+            var id = btn.getAttribute('data-id');
+            fetch('{% url "fiscal_cadastro_api_item" "destinatario" 0 %}'.replace('destinatario', tipo).replace('/0/', '/' + id + '/'), {
+                method: 'DELETE',
+                headers: {'X-CSRFToken': csrf()}
+            }).then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
+              .then(function (res) {
+                  if (!res.ok) { alert(res.j.erro || 'Erro ao excluir'); return; }
+                  location.reload();
+              });
+        });
+    });
+})();
+</script>
+{% csrf_token %}
+{% endblock %}

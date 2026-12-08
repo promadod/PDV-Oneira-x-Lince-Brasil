@@ -500,3 +500,109 @@ class NFeRecebida(models.Model):
 
     def __str__(self):
         return self.chave_acesso
+
+
+class NfeCadastroDestinatario(models.Model):
+    """Destinatário reutilizável para importar na emissão de NF-e."""
+
+    loja = models.ForeignKey('app_pdv.Loja', on_delete=models.CASCADE, related_name='nfe_cadastros_destinatario')
+    apelido = models.CharField(max_length=80, blank=True, default='', help_text='Nome curto na lista de importação')
+    nome = models.CharField(max_length=120)
+    cnpj = models.CharField(max_length=18, blank=True, default='')
+    cpf = models.CharField(max_length=14, blank=True, default='')
+    indicador_ie = models.CharField(max_length=1, blank=True, default='9')
+    inscricao_estadual = models.CharField(max_length=20, blank=True, default='')
+    cep = models.CharField(max_length=10, blank=True, default='')
+    logradouro = models.CharField(max_length=200, blank=True, default='')
+    numero = models.CharField(max_length=20, blank=True, default='')
+    complemento = models.CharField(max_length=100, blank=True, default='')
+    bairro = models.CharField(max_length=100, blank=True, default='')
+    municipio = models.CharField(max_length=100, blank=True, default='')
+    uf = models.CharField(max_length=2, blank=True, default='')
+    codigo_municipio = models.CharField(max_length=7, blank=True, default='')
+    telefone = models.CharField(max_length=20, blank=True, default='')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['apelido', 'nome']
+        verbose_name = 'Cadastro NF-e destinatário'
+        verbose_name_plural = 'Cadastros NF-e destinatários'
+
+    def __str__(self):
+        return self.apelido or self.nome
+
+
+class NfeCadastroTransportador(models.Model):
+    """Transportador reutilizável para importar na emissão de NF-e."""
+
+    loja = models.ForeignKey('app_pdv.Loja', on_delete=models.CASCADE, related_name='nfe_cadastros_transportador')
+    apelido = models.CharField(max_length=80, blank=True, default='')
+    nome = models.CharField(max_length=120, blank=True, default='')
+    cnpj = models.CharField(max_length=18, blank=True, default='')
+    cpf = models.CharField(max_length=14, blank=True, default='')
+    inscricao_estadual = models.CharField(max_length=20, blank=True, default='')
+    endereco = models.CharField(max_length=200, blank=True, default='')
+    municipio = models.CharField(max_length=100, blank=True, default='')
+    uf = models.CharField(max_length=2, blank=True, default='')
+    placa = models.CharField(max_length=10, blank=True, default='')
+    uf_veiculo = models.CharField(max_length=2, blank=True, default='')
+    codigo_antt = models.CharField(max_length=20, blank=True, default='')
+    modalidade_frete = models.CharField(max_length=1, blank=True, default='0')
+    eh_emitente = models.BooleanField(
+        default=False,
+        help_text='Se marcado, na importação piloto regenera com dados fiscais da loja destino.',
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['apelido', 'nome']
+        verbose_name = 'Cadastro NF-e transportador'
+        verbose_name_plural = 'Cadastros NF-e transportadores'
+
+    def __str__(self):
+        return self.apelido or self.nome or f'Transportador #{self.pk}'
+
+
+class NfeCadastroVolumes(models.Model):
+    """Preset de volumes (espécie/marca/numeração) para importar na NF-e."""
+
+    loja = models.ForeignKey('app_pdv.Loja', on_delete=models.CASCADE, related_name='nfe_cadastros_volumes')
+    apelido = models.CharField(max_length=80, blank=True, default='')
+    quantidade = models.PositiveIntegerField(default=0)
+    especie = models.CharField(max_length=60, blank=True, default='')
+    marca = models.CharField(max_length=60, blank=True, default='')
+    numeracao = models.CharField(max_length=60, blank=True, default='')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['apelido', 'especie']
+        verbose_name = 'Cadastro NF-e volumes'
+        verbose_name_plural = 'Cadastros NF-e volumes'
+
+    def __str__(self):
+        return self.apelido or self.especie or f'Volumes #{self.pk}'
+
+
+class NfeCadastroTotais(models.Model):
+    """Preset de totais/impostos editáveis para importar na NF-e."""
+
+    loja = models.ForeignKey('app_pdv.Loja', on_delete=models.CASCADE, related_name='nfe_cadastros_totais')
+    apelido = models.CharField(max_length=80, blank=True, default='')
+    valor_ipi = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    valor_frete = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    valor_seguro = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    valor_desconto = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    valor_outras_despesas = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['apelido']
+        verbose_name = 'Cadastro NF-e totais'
+        verbose_name_plural = 'Cadastros NF-e totais'
+
+    def __str__(self):
+        return self.apelido or f'Totais #{self.pk}'

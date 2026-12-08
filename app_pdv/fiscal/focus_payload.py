@@ -397,7 +397,10 @@ def _aplicar_volumes_transporte(payload: dict, dados: dict) -> None:
     q_vol = int(dados.get('quantidade_volumes') or 0)
     peso_l = float(dados.get('peso_liquido') or 0)
     peso_b = float(dados.get('peso_bruto') or 0)
-    if q_vol <= 0 and peso_l <= 0 and peso_b <= 0:
+    especie = (dados.get('especie_volumes') or dados.get('especie') or '').strip()
+    marca = (dados.get('marca_volumes') or dados.get('marca') or '').strip()
+    numeracao = (dados.get('numeracao_volumes') or dados.get('numeracao') or '').strip()
+    if q_vol <= 0 and peso_l <= 0 and peso_b <= 0 and not especie and not marca:
         return
     vol: dict = {}
     if q_vol > 0:
@@ -408,8 +411,38 @@ def _aplicar_volumes_transporte(payload: dict, dados: dict) -> None:
         vol['peso_liquido'] = round(peso_l, 3)
     if peso_b > 0:
         vol['peso_bruto'] = round(peso_b, 3)
+    if especie:
+        vol['especie'] = especie[:60]
+    if marca:
+        vol['marca'] = marca[:60]
+    if numeracao:
+        vol['numeracao'] = numeracao[:60]
     if vol:
         payload['volumes'] = [vol]
+
+
+def _aplicar_transportador_form(payload: dict, dados: dict) -> None:
+    tr_in = dados.get('transportador') or {}
+    if not isinstance(tr_in, dict):
+        return
+    tr = {}
+    for src, dest in (
+        ('nome', 'nome'),
+        ('cnpj', 'cnpj'),
+        ('cpf', 'cpf'),
+        ('inscricao_estadual', 'inscricao_estadual'),
+        ('endereco', 'endereco'),
+        ('municipio', 'municipio'),
+        ('uf', 'uf'),
+        ('placa', 'placa'),
+        ('uf_veiculo', 'uf_veiculo'),
+        ('codigo_antt', 'codigo_antt'),
+    ):
+        val = (tr_in.get(src) or '').strip()
+        if val:
+            tr[dest] = val
+    if tr:
+        payload['transportador'] = tr
 
 
 def _payload_tem_combustivel(payload: dict) -> bool:
@@ -450,13 +483,14 @@ def aplicar_transportador_combustivel(cfg: FiscalConfig, payload: dict) -> dict:
         for it in payload.get('items') or []:
             q_kg += float(it.get('icms_base_calculo_mono_retido') or it.get('quantidade_tributavel') or 0)
             q_vol += float(it.get('quantidade_comercial') or 1)
+        n_vol = max(int(round(q_vol)) or 1, 1)
         vol: dict = {
-            'quantidade': max(int(round(q_vol)) or 1, 1),
-            'especie': 'BOTIJAO',
+            'quantidade': n_vol,
+            'especie': 'GLP',
         }
         if q_kg > 0:
             vol['peso_liquido'] = round(q_kg, 3)
-            vol['peso_bruto'] = round(q_kg * 2.077, 3)
+            vol['peso_bruto'] = round(q_kg + (n_vol * 15), 3)
         payload['volumes'] = [vol]
     # Frete 9 + grupo transporta = rejeição 845. 0 = por conta do emitente (dados da loja).
     if payload.get('transportador') and _mod_frete_sem_transporte(payload.get('modalidade_frete')):
@@ -551,6 +585,17 @@ def montar_payload_nfe_form(cfg: FiscalConfig, loja, dados: dict) -> dict:
     frete = round(max(float(dados.get('valor_frete') or 0), 0), 2)
     if frete > 0:
         payload['valor_frete'] = frete
+    v_ipi = round(max(float(dados.get('valor_ipi') or 0), 0), 2)
+    if v_ipi > 0:
+        payload['valor_ipi'] = v_ipi
+    v_seg = round(max(float(dados.get('valor_seguro') or 0), 0), 2)
+    if v_seg > 0:
+        payload['valor_seguro'] = v_seg
+    v_out_nota = round(max(float(dados.get('valor_outras_despesas_nota') or 0), 0), 2)
+    if v_out_nota > 0:
+        payload['valor_outras_despesas'] = round(
+            float(payload.get('valor_outras_despesas') or 0) + v_out_nota, 2,
+        )
     nome_dest = (dados.get('nome_destinatario') or '').strip()[:60]
     if len(cnpj_dest) == 14:
         payload['cnpj_destinatario'] = cnpj_dest
@@ -564,6 +609,7 @@ def montar_payload_nfe_form(cfg: FiscalConfig, loja, dados: dict) -> dict:
         raise ValueError('Informe CPF ou CNPJ do destinatário para NF-e.')
     _aplicar_endereco_destinatario_nfe(payload, dados)
     _aplicar_volumes_transporte(payload, dados)
+    _aplicar_transportador_form(payload, dados)
     aplicar_transportador_combustivel(cfg, payload)
     return payload
 

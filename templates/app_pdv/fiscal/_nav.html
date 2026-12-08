@@ -204,6 +204,7 @@
         {% endif %}
         {% if 'nfe' in fiscal_telas %}
         <a href="{% url 'fiscal_emitir_nfe' %}" class="fiscal-nav-btn{% if an == 'fiscal_emitir_nfe' or nav == 'nfe' %} is-active{% endif %}">NF-e</a>
+        <a href="{% url 'fiscal_cadastro' %}" class="fiscal-nav-btn{% if an == 'fiscal_cadastro' or an == 'fiscal_cadastro_api' or an == 'fiscal_cadastro_api_item' or nav == 'cadastro' %} is-active{% endif %}">Cadastro</a>
         {% endif %}
         {% if 'contabilidade' in fiscal_telas %}
         <a href="{% url 'fiscal_contabilidade' %}" class="fiscal-nav-btn{% if an == 'fiscal_contabilidade' or an == 'fiscal_contabilidade_baixar' %} is-active{% endif %}">Contabilidade</a>
