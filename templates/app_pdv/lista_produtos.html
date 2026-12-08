@@ -16,6 +16,16 @@
     </div>
 </div>
 
+<form method="get" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:16px;">
+    <div style="position:relative; flex:1; min-width:220px;">
+        <i class="fas fa-search" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#888;"></i>
+        <input type="search" name="q" value="{{ q }}" placeholder="Buscar produto, código ou item..."
+               style="width:100%; padding:10px 12px 10px 36px; border-radius:8px; border:1px solid #444; background:#1e1e1e; color:#fff;">
+    </div>
+    <button type="submit" class="btn">Buscar</button>
+    {% if q %}<a href="{% url 'lista_produtos' %}" class="btn" style="background:#333;">Limpar</a>{% endif %}
+</form>
+
 <div class="card">
     <table style="width:100%; border-collapse: collapse; color: #fff;">
         <thead>

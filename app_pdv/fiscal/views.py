@@ -1,5 +1,6 @@
 import json
 import logging
+from pathlib import Path
 
 from django.conf import settings
 from django.contrib import messages
@@ -166,7 +167,10 @@ def _focus_integracao_page(request, loja, *, form=None):
     acbr_ok = acbr_configurada() or bool((cfg.acbr_client_id or '').strip() and (cfg.acbr_client_secret or '').strip())
     acbr_client = client_from_settings() if acbr_configurada() else None
     lib_on = acbr_lib_habilitada()
-    lib_pfx_ok = bool((cfg.acbr_lib_pfx_path or '').strip())
+    lib_pfx_path = (cfg.acbr_lib_pfx_path or '').strip()
+    lib_pfx_ok = bool(lib_pfx_path)
+    lib_pfx_nome = Path(lib_pfx_path).name if lib_pfx_ok else ''
+    lib_pfx_senha_ok = bool((cfg.acbr_lib_pfx_senha or '').strip())
     checklist = [
         {'ok': (cfg.provedor_emissao or 'api') in ('api', 'lib'), 'texto': f'Provedor: {cfg.get_provedor_emissao_display()}'},
         {'ok': acbr_ok if (cfg.provedor_emissao or 'api') == 'api' else True, 'texto': 'ACBr API: Client ID e Client Secret (loja ou .env)'},
@@ -193,6 +197,8 @@ def _focus_integracao_page(request, loja, *, form=None):
             acbr_ambiente=getattr(settings, 'ACBR_API_AMBIENTE', 'producao'),
             acbr_lib_habilitada=lib_on,
             acbr_lib_pfx_ok=lib_pfx_ok,
+            acbr_lib_pfx_nome=lib_pfx_nome,
+            acbr_lib_pfx_senha_ok=lib_pfx_senha_ok,
             provedor_atual=cfg.provedor_emissao or 'api',
         ),
     )
