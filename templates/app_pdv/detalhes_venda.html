@@ -105,7 +105,7 @@
     #obs_status_msg.erro { color: #cf6679; }
 
     @media print {
-        .sidebar, .btn-voltar, .btn-imprimir, .btn-cancelar, .header-top, .btn-tela-cheia, .btn-header-acao { display: none !important; }
+        .sidebar, .btn-voltar, .btn-imprimir, .btn-cancelar, .btn-acoes-venda, .header-top, .btn-tela-cheia, .btn-header-acao { display: none !important; }
         .observacao-edit { display: none !important; }
         .content { margin: 0 !important; padding: 0 !important; }
         body { background-color: #fff !important; color: #000 !important; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -149,22 +149,30 @@
     }
 </style>
 
-<div style="display: flex; justify-content: space-between; margin-bottom: 20px;">
+<div style="display: flex; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;">
     <a href="{% url 'lista_vendas' %}" class="btn btn-voltar" style="background-color: #333; color: white;">Voltar</a>
     
-    <div>
+    <div class="btn-acoes-venda" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
         {% if venda.status != 'CANCELADO' %}
-            <button onclick="confirmarCancelamento()" class="btn btn-cancelar" style="background-color: #cf6679; color: white; margin-right: 10px;">
+            <button onclick="confirmarCancelamento()" class="btn btn-cancelar" style="background-color: #cf6679; color: white;">
                 Cancelar Venda
             </button>
-            
-            <button onclick="window.print()" class="btn btn-imprimir" style="background-color: #03dac6;">
-                Imprimir Nota
+            <button onclick="window.print()" class="btn btn-imprimir" style="background-color: #03dac6; color:#000;">
+                Venda
             </button>
+            <a href="{% url 'fiscal_emitir_avulsa' %}" class="btn" style="background-color: #15a0a5; color:#fff; text-decoration:none;">
+                NFC-E
+            </a>
+            <a href="{% url 'nova_venda' %}" class="btn" style="background-color: #bb86fc; color:#000; text-decoration:none;">
+                Prox Venda
+            </a>
         {% else %}
             <span style="color: #cf6679; font-weight: bold; font-size: 1.2em; border: 2px solid #cf6679; padding: 5px 10px; border-radius: 5px;">
                 VENDA CANCELADA
             </span>
+            <a href="{% url 'nova_venda' %}" class="btn" style="background-color: #bb86fc; color:#000; text-decoration:none;">
+                Prox Venda
+            </a>
         {% endif %}
     </div>
 </div>

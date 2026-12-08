@@ -299,13 +299,21 @@ def api_config_loja_pdv(request):
 def lista_produtos(request):
     loja = check_loja(request)
     if not loja: return redirect('admin:index')
-    
+
+    q = (request.GET.get('q') or '').strip()
     produtos = Produto.objects.filter(loja=loja).select_related('grupo', 'item_estoque').prefetch_related(
         'componentes_kit__item_estoque'
     ).order_by('nome_venda')
+    if q:
+        produtos = produtos.filter(
+            Q(nome_venda__icontains=q)
+            | Q(codigo_barras__icontains=q)
+            | Q(item_estoque__nome__icontains=q)
+        )
     return render(request, 'app_pdv/lista_produtos.html', {
         'produtos': produtos,
         'loja': loja,
+        'q': q,
     })
 
 
@@ -546,9 +554,12 @@ def deletar_produto(request, id):
 def lista_itens(request):
     loja = check_loja(request)
     if not loja: return redirect('admin:index')
-    
+
+    q = (request.GET.get('q') or '').strip()
     itens = ItemEstoque.objects.filter(loja=loja).order_by('nome')
-    return render(request, 'app_pdv/lista_itens.html', {'itens': itens})
+    if q:
+        itens = itens.filter(nome__icontains=q)
+    return render(request, 'app_pdv/lista_itens.html', {'itens': itens, 'q': q})
 
 @login_required
 @login_required
@@ -2100,7 +2111,10 @@ def transferir_um_item_estoque(item_origem, loja_origem, loja_destino, qtd, user
 @login_required
 def lista_estoque(request):
     loja = check_loja(request)
+    q = (request.GET.get('q') or '').strip()
     itens = ItemEstoque.objects.filter(loja=loja).order_by('nome')
+    if q:
+        itens = itens.filter(nome__icontains=q)
     usa_estoque_diario = estoque_diario_ativo(loja)
     hoje = date.today()
     precisa_abertura = False
@@ -2126,6 +2140,7 @@ def lista_estoque(request):
 
     return render(request, 'app_pdv/lista_estoque.html', {
         'itens': itens,
+        'q': q,
         'controla_vasilhame_vazio': loja.controla_vasilhame_vazio,
         'estoque_diario': usa_estoque_diario,
         'precisa_abertura': precisa_abertura,
