@@ -1566,7 +1566,7 @@ def _emitente_nfe_json(loja) -> dict:
         'cnpj': ''.join(c for c in str(cfg.cnpj or '') if c.isdigit()),
         'cpf': '',
         'inscricao_estadual': (cfg.inscricao_estadual or '').strip(),
-        'endereco': ', '.join(end_partes) + ((' — ' + cfg.complemento) if cfg.complemento else ''),
+        'endereco': ', '.join(end_partes) + ((' - ' + cfg.complemento) if cfg.complemento else ''),
         'municipio': (cfg.municipio or '').strip(),
         'uf': (cfg.uf or '').strip()[:2].upper(),
     }

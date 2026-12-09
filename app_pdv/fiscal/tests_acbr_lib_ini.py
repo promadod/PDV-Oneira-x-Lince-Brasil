@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from app_pdv.fiscal.acbr_lib_ini import montar_ini_nfe
+from app_pdv.fiscal.acbr_lib_ini import _texto_sefaz, montar_ini_nfe
 from app_pdv.fiscal.acbr_lib_retorno import retorno_lib_para_interno
 
 
@@ -250,3 +250,41 @@ class AcbrLibIniTests(SimpleTestCase):
         self.assertEqual(interno['chave_nfe'], '')
         self.assertEqual(interno['chave'], '')
         self.assertIn('Duplicidade', interno['mensagem_sefaz'])
+
+    def test_texto_sefaz_troca_em_dash(self):
+        bruto = 'VISCONDE DE CAIRU, S/N — LOTE 4 QUADRA 124'
+        ok = _texto_sefaz(bruto)
+        self.assertNotIn('\u2014', ok)
+        self.assertIn('-', ok)
+        self.assertEqual(ok, 'VISCONDE DE CAIRU, S/N - LOTE 4 QUADRA 124')
+
+    def test_montar_ini_sanitiza_xlgr_destinatario(self):
+        payload = {
+            'natureza_operacao': 'VENDA',
+            'nome_destinatario': 'CLIENTE TESTE',
+            'cnpj_destinatario': '47960950000121',
+            'logradouro_destinatario': 'VISCONDE DE CAIRU, S/N — LOTE 4',
+            'numero_destinatario': 'S/N',
+            'bairro_destinatario': 'CENTRO',
+            'municipio_destinatario': 'Rio de Janeiro',
+            'uf_destinatario': 'RJ',
+            'cep_destinatario': '20000000',
+            'codigo_municipio_destinatario': '3304557',
+            'items': [{
+                'codigo_produto': '1',
+                'descricao': 'ITEM',
+                'codigo_ncm': '27111910',
+                'cfop': '5102',
+                'quantidade_comercial': 1,
+                'valor_unitario_comercial': 10,
+                'valor_bruto': 10,
+                'icms_origem': '0',
+                'icms_situacao_tributaria': '102',
+                'pis_situacao_tributaria': '49',
+                'cofins_situacao_tributaria': '49',
+            }],
+            'formas_pagamento': [{'forma_pagamento': '01', 'valor_pagamento': 10}],
+        }
+        ini = montar_ini_nfe(_Cfg(), payload, tipo='nfe', numero=20, serie=2)
+        self.assertIn('xLgr=VISCONDE DE CAIRU, S/N - LOTE 4', ini)
+        self.assertNotIn('\u2014', ini)
