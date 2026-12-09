@@ -121,6 +121,42 @@ class AcbrLibClient:
     def emitir(self, config: dict, ini: str) -> dict:
         return self._post('emitir', {'config': config, 'ini': ini})
 
+    def cancelar(
+        self,
+        config: dict,
+        *,
+        chave: str,
+        justificativa: str,
+        cnpj: str,
+        lote: int = 1,
+    ) -> dict:
+        return self._post('cancelar', {
+            'config': config,
+            'chave': chave,
+            'justificativa': justificativa,
+            'cnpj': cnpj,
+            'lote': lote,
+        })
+
+    def carta_correcao(
+        self,
+        config: dict,
+        *,
+        chave: str,
+        correcao: str,
+        cnpj: str,
+        n_seq_evento: int = 1,
+        lote: int = 1,
+    ) -> dict:
+        return self._post('carta-correcao', {
+            'config': config,
+            'chave': chave,
+            'correcao': correcao,
+            'cnpj': cnpj,
+            'n_seq_evento': n_seq_evento,
+            'lote': lote,
+        })
+
     def consultar_cnpj(self, cnpj: str, provedor: int = 1) -> dict:
         return self._post('consultar-cnpj', {'cnpj': cnpj, 'provedor': provedor})
 

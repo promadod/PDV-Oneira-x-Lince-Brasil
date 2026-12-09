@@ -121,6 +121,10 @@ def _load_lib() -> CDLL:
         ('NFE_ObterXml', [c_void_p, c_int, c_char_p, POINTER(c_int)]),
         ('NFE_ImprimirPDF', [c_void_p]),
         ('NFE_Versao', [c_void_p, c_char_p, POINTER(c_int)]),
+        ('NFE_Cancelar', [c_void_p, c_char_p, c_char_p, c_char_p, c_int, c_char_p, POINTER(c_int)]),
+        ('NFE_CarregarEventoINI', [c_void_p, c_char_p]),
+        ('NFE_LimparListaEventos', [c_void_p]),
+        ('NFE_EnviarEvento', [c_void_p, c_int, c_char_p, POINTER(c_int)]),
     ):
         if hasattr(lib, name):
             fn = getattr(lib, name)
@@ -360,6 +364,112 @@ def emitir(cfg: dict, ini_conteudo: str) -> dict:
             }
 
 
+def _digitos(value: str) -> str:
+    return ''.join(c for c in str(value or '') if c.isdigit())
+
+
+def cancelar(cfg: dict, *, chave: str, justificativa: str, cnpj: str, lote: int = 1) -> dict:
+    """Cancela NF-e/NFC-e na SEFAZ via NFE_Cancelar (sem Focus)."""
+    chave_d = _digitos(chave)
+    cnpj_d = _digitos(cnpj)
+    just = (justificativa or '').strip()
+    if len(chave_d) != 44:
+        raise AcbrLibError('Chave de acesso inválida para cancelamento (44 dígitos).')
+    if len(cnpj_d) not in (11, 14):
+        raise AcbrLibError('CNPJ/CPF do emitente inválido para cancelamento.')
+    if len(just) < 15:
+        raise AcbrLibError('Justificativa do cancelamento deve ter ao menos 15 caracteres.')
+    # Modelo na chave: posições 21-22 (1-based) → índice 20:22.
+    modelo = chave_d[20:22]
+    cfg = {**cfg, 'modelo': modelo if modelo in ('55', '65') else (cfg.get('modelo') or '55')}
+    with _LOCK:
+        for lib, handle, _work in _session(cfg):
+            if not hasattr(lib, 'NFE_Cancelar'):
+                raise AcbrLibError('NFE_Cancelar indisponível nesta SO ACBrLib.')
+            code, texto = _call_buffer(
+                lib, handle, 'NFE_Cancelar',
+                lambda buf, size: lib.NFE_Cancelar(
+                    handle,
+                    _b(chave_d),
+                    _b(just),
+                    _b(cnpj_d),
+                    c_int(int(lote or 1)),
+                    buf,
+                    byref(size),
+                ),
+            )
+            return {
+                'ok': True,
+                'codigo': code,
+                'resposta': _parse_jsonish(texto),
+                'texto': texto,
+                'chave': chave_d,
+            }
+
+
+def carta_correcao(
+    cfg: dict,
+    *,
+    chave: str,
+    correcao: str,
+    cnpj: str,
+    n_seq_evento: int = 1,
+    lote: int = 1,
+) -> dict:
+    """Envia CC-e (evento 110110) via CarregarEventoINI + EnviarEvento."""
+    chave_d = _digitos(chave)
+    cnpj_d = _digitos(cnpj)
+    texto_corr = (correcao or '').strip()
+    if len(chave_d) != 44:
+        raise AcbrLibError('Chave de acesso inválida para CC-e (44 dígitos).')
+    if len(cnpj_d) not in (11, 14):
+        raise AcbrLibError('CNPJ/CPF do emitente inválido para CC-e.')
+    if len(texto_corr) < 15:
+        raise AcbrLibError('Texto da carta de correção deve ter ao menos 15 caracteres.')
+    modelo = chave_d[20:22]
+    cfg = {**cfg, 'modelo': modelo if modelo in ('55', '65') else (cfg.get('modelo') or '55')}
+    c_orgao = chave_d[:2]
+    # dhEvento: a Lib completa se omitido; enviamos ISO básico.
+    from datetime import datetime, timezone as dt_tz, timedelta
+
+    agora = datetime.now(dt_tz(timedelta(hours=-3))).strftime('%Y-%m-%dT%H:%M:%S-03:00')
+    seq = max(1, int(n_seq_evento or 1))
+    ini = (
+        f'[EVENTO]\nidLote={int(lote or 1)}\n'
+        f'[EVENTO001]\n'
+        f'cOrgao={c_orgao}\n'
+        f'CNPJ={cnpj_d}\n'
+        f'chNFe={chave_d}\n'
+        f'dhEvento={agora}\n'
+        f'tpEvento=110110\n'
+        f'nSeqEvento={seq}\n'
+        f'versaoEvento=1.00\n'
+        f'descEvento=Carta de Correcao\n'
+        f'xCorrecao={texto_corr}\n'
+    )
+    with _LOCK:
+        for lib, handle, _work in _session(cfg):
+            if not hasattr(lib, 'NFE_CarregarEventoINI') or not hasattr(lib, 'NFE_EnviarEvento'):
+                raise AcbrLibError('Eventos (CC-e) indisponíveis nesta SO ACBrLib.')
+            if hasattr(lib, 'NFE_LimparListaEventos'):
+                _check(lib, handle, lib.NFE_LimparListaEventos(handle), 'NFE_LimparListaEventos')
+            _check(lib, handle, lib.NFE_CarregarEventoINI(handle, _b(ini)), 'NFE_CarregarEventoINI')
+            code, texto = _call_buffer(
+                lib, handle, 'NFE_EnviarEvento',
+                lambda buf, size: lib.NFE_EnviarEvento(
+                    handle, c_int(int(lote or 1)), buf, byref(size),
+                ),
+            )
+            return {
+                'ok': True,
+                'codigo': code,
+                'resposta': _parse_jsonish(texto),
+                'texto': texto,
+                'chave': chave_d,
+                'n_seq_evento': seq,
+            }
+
+
 @app.get('/health')
 def health():
     so_ok = Path(SO_PATH).is_file()
@@ -469,33 +579,70 @@ def api_consultar_cnpj():
     return jsonify(data)
 
 
-@app.post('/emitir')
-def api_emitir():
+def _api_lib_call(nome: str, runner):
     if _demo_precisa_reciclar():
         return _resposta_demo_recycle()
-    body = request.get_json(silent=True) or {}
-    cfg = body.get('config') or {}
-    ini = body.get('ini') or ''
     try:
         WORK_ROOT.mkdir(parents=True, exist_ok=True)
-        return jsonify(emitir(cfg, ini))
+        return jsonify(runner())
     except AcbrLibError as exc:
         if _demo_expirou_texto(exc, exc.detalhe):
-            _schedule_worker_exit('Demo expirou no Enviar')
+            _schedule_worker_exit(f'Demo expirou em {nome}')
             return jsonify({
                 'ok': False, 'erro': 'demo_expired', 'codigo': exc.code,
                 'detalhe': (
                     'O Demo da ACBrLibNFe expirou neste processo (limite ~30 min). '
-                    'Worker reiniciando — reemitir em alguns segundos. '
-                    'Para produção contínua, substitua a SO pela versão Pro.'
+                    'Worker reiniciando — tente de novo em alguns segundos. '
+                    'Para produção contínua, use a SO Pro.'
                 ),
             }), 503
         return jsonify({
             'ok': False, 'erro': str(exc), 'codigo': exc.code, 'detalhe': exc.detalhe,
         }), 400
     except Exception as exc:
-        logger.exception('emitir')
+        logger.exception(nome)
         return jsonify({'ok': False, 'erro': str(exc), 'trace': traceback.format_exc()}), 500
+
+
+@app.post('/emitir')
+def api_emitir():
+    body = request.get_json(silent=True) or {}
+    cfg = body.get('config') or {}
+    ini = body.get('ini') or ''
+    return _api_lib_call('emitir', lambda: emitir(cfg, ini))
+
+
+@app.post('/cancelar')
+def api_cancelar():
+    body = request.get_json(silent=True) or {}
+    cfg = body.get('config') or {}
+    return _api_lib_call(
+        'cancelar',
+        lambda: cancelar(
+            cfg,
+            chave=str(body.get('chave') or ''),
+            justificativa=str(body.get('justificativa') or ''),
+            cnpj=str(body.get('cnpj') or cfg.get('cnpj') or ''),
+            lote=int(body.get('lote') or 1),
+        ),
+    )
+
+
+@app.post('/carta-correcao')
+def api_carta_correcao():
+    body = request.get_json(silent=True) or {}
+    cfg = body.get('config') or {}
+    return _api_lib_call(
+        'carta-correcao',
+        lambda: carta_correcao(
+            cfg,
+            chave=str(body.get('chave') or ''),
+            correcao=str(body.get('correcao') or body.get('texto') or ''),
+            cnpj=str(body.get('cnpj') or cfg.get('cnpj') or ''),
+            n_seq_evento=int(body.get('n_seq_evento') or 1),
+            lote=int(body.get('lote') or 1),
+        ),
+    )
 
 
 if __name__ == '__main__':
