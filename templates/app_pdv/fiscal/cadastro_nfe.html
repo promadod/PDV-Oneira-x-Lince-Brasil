@@ -42,6 +42,36 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
 }
 .cad-sugestoes button:hover { background: rgba(21,160,165,0.25); }
 .cad-lista li.cad-nat-pick:hover { background: rgba(21,160,165,0.12); }
+.cad-cnpj-wrap { display: block; }
+.cad-cnpj-field { position: relative; display: block; }
+.cad-cnpj-field input.form-control {
+    width: 100%; box-sizing: border-box; padding-right: 92px;
+}
+.cad-cnpj-importar {
+    position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+    height: 28px; padding: 0 10px; border: 0; border-radius: 6px; cursor: pointer;
+    font-size: 0.78em; font-weight: 600; background: #15a0a5; color: #041416; line-height: 28px;
+    z-index: 2;
+}
+.cad-cnpj-importar:hover { filter: brightness(1.08); }
+.cad-cnpj-importar:disabled { opacity: 0.55; cursor: wait; }
+.cad-cnpj-modal {
+    display: none; position: fixed; inset: 0; z-index: 9999;
+    align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.55);
+}
+.cad-cnpj-modal.aberto { display: flex; }
+.cad-cnpj-modal-box {
+    background: #1e1e1e; border: 1px solid rgba(21,160,165,0.5); border-radius: 12px;
+    padding: 28px 32px; min-width: 260px; text-align: center; color: #eee;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+}
+.cad-cnpj-spinner {
+    width: 42px; height: 42px; margin: 0 auto 14px;
+    border: 3px solid rgba(3,218,198,0.2); border-top-color: #03dac6;
+    border-radius: 50%; animation: cad-cnpj-spin 0.8s linear infinite;
+}
+@keyframes cad-cnpj-spin { to { transform: rotate(360deg); } }
 @media (max-width: 700px) { .nfe-grid { grid-template-columns: 1fr; } }
 </style>
 
@@ -60,7 +90,13 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
             <div class="nfe-grid">
                 <div><label>Nome / razão social *</label><input class="form-control" name="nome" required></div>
                 <div><label>Apelido</label><input class="form-control" name="apelido" placeholder="Ex.: Supergas"></div>
-                <div><label>CNPJ</label><input class="form-control" name="cnpj"></div>
+                <div class="cad-cnpj-wrap">
+                    <label>CNPJ</label>
+                    <div class="cad-cnpj-field">
+                        <input class="form-control" name="cnpj" placeholder="Digite e Importar / Enter" autocomplete="off">
+                        <button type="button" class="cad-cnpj-importar" title="Buscar dados do CNPJ">Importar</button>
+                    </div>
+                </div>
                 <div><label>CPF</label><input class="form-control" name="cpf"></div>
                 <div><label>Indicador IE</label>
                     <select class="form-control" name="indicador_ie">
@@ -164,7 +200,13 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
             <div class="nfe-grid">
                 <div><label>Razão social</label><input class="form-control" name="nome"></div>
                 <div><label>Apelido</label><input class="form-control" name="apelido"></div>
-                <div><label>CNPJ</label><input class="form-control" name="cnpj"></div>
+                <div class="cad-cnpj-wrap">
+                    <label>CNPJ</label>
+                    <div class="cad-cnpj-field">
+                        <input class="form-control" name="cnpj" placeholder="Digite e Importar / Enter" autocomplete="off">
+                        <button type="button" class="cad-cnpj-importar" title="Buscar dados do CNPJ">Importar</button>
+                    </div>
+                </div>
                 <div><label>CPF</label><input class="form-control" name="cpf"></div>
                 <div><label>IE</label><input class="form-control" name="inscricao_estadual"></div>
                 <div><label>Frete por conta</label>
@@ -224,6 +266,14 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
     </div>
 </details>
 
+<div id="cad-cnpj-modal" class="cad-cnpj-modal" role="dialog" aria-modal="true" aria-labelledby="cad-cnpj-modal-titulo">
+    <div class="cad-cnpj-modal-box">
+        <div class="cad-cnpj-spinner" aria-hidden="true"></div>
+        <h3 id="cad-cnpj-modal-titulo" style="margin:0 0 6px;font-size:1.05rem;color:#03dac6;">Consultando CNPJ</h3>
+        <p style="margin:0;color:#aaa;font-size:0.9em;">Buscando informações da empresa…</p>
+    </div>
+</div>
+
 <script>
 (function () {
     function csrf() {
@@ -258,56 +308,87 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
                 setBox(box, 'codigo_municipio', data.ibge);
             }).catch(function () {});
     }
+    var modalCnpj = document.getElementById('cad-cnpj-modal');
+    var cnpjBuscando = false;
+    function abrirSpinnerCnpj() {
+        if (modalCnpj) modalCnpj.classList.add('aberto');
+    }
+    function fecharSpinnerCnpj() {
+        if (modalCnpj) modalCnpj.classList.remove('aberto');
+    }
     function consultarCnpj(box, cnpjDigits) {
-        if (!cnpjDigits || cnpjDigits.length !== 14) return;
+        if (!cnpjDigits || cnpjDigits.length !== 14) {
+            alert('Informe um CNPJ com 14 dígitos.');
+            return;
+        }
+        if (cnpjBuscando) return;
+        cnpjBuscando = true;
+        var btn = box.querySelector('.cad-cnpj-importar');
+        if (btn) btn.disabled = true;
+        abrirSpinnerCnpj();
+        var tipo = box.getAttribute('data-tipo') || '';
         fetch('{% url "fiscal_api_consulta_cnpj" %}', {
             method: 'POST',
             headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf()},
             body: JSON.stringify({ cnpj: cnpjDigits })
-        }).then(function (r) { return r.json(); }).then(function (data) {
-            if (!data.ok) return;
-            setBox(box, 'nome', data.nome);
-            setBox(box, 'cnpj', cnpjDigits);
-            setBox(box, 'inscricao_estadual', data.inscricao_estadual);
-            if (data.inscricao_estadual) setBox(box, 'indicador_ie', '1');
-            setBox(box, 'cep', data.cep);
-            setBox(box, 'logradouro', data.logradouro);
-            setBox(box, 'numero', data.numero);
-            setBox(box, 'complemento', data.complemento);
-            setBox(box, 'bairro', data.bairro);
-            setBox(box, 'municipio', data.municipio);
-            setBox(box, 'uf', data.uf);
-            if (data.cep) viaCep(box, data.cep);
-        }).catch(function () {});
+        }).then(function (r) { return r.json().then(function (j) { return { okHttp: r.ok, j: j }; }); })
+          .then(function (res) {
+              var data = res.j || {};
+              if (!data.ok) {
+                  alert(data.erro || 'Não foi possível consultar o CNPJ.');
+                  return;
+              }
+              setBox(box, 'nome', data.nome);
+              setBox(box, 'cnpj', cnpjDigits);
+              setBox(box, 'inscricao_estadual', data.inscricao_estadual);
+              setBox(box, 'municipio', data.municipio);
+              setBox(box, 'uf', data.uf);
+              if (tipo === 'transportador') {
+                  setBox(box, 'endereco', [data.logradouro, data.numero].filter(Boolean).join(', '));
+              } else {
+                  if (data.inscricao_estadual) setBox(box, 'indicador_ie', '1');
+                  setBox(box, 'cep', data.cep);
+                  setBox(box, 'logradouro', data.logradouro);
+                  setBox(box, 'numero', data.numero);
+                  setBox(box, 'complemento', data.complemento);
+                  setBox(box, 'bairro', data.bairro);
+                  if (data.cep) viaCep(box, data.cep);
+              }
+          })
+          .catch(function () { alert('Falha de rede ao consultar o CNPJ.'); })
+          .finally(function () {
+              cnpjBuscando = false;
+              if (btn) btn.disabled = false;
+              fecharSpinnerCnpj();
+          });
+    }
+    function bindCnpjImport(box) {
+        var cnpj = box.querySelector('[name="cnpj"]');
+        var btn = box.querySelector('.cad-cnpj-importar');
+        if (!cnpj) return;
+        function disparar() {
+            consultarCnpj(box, (cnpj.value || '').replace(/\D/g, ''));
+        }
+        if (btn) btn.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            disparar();
+        });
+        cnpj.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') {
+                ev.preventDefault();
+                disparar();
+            }
+        });
     }
     document.querySelectorAll('.cad-form-box[data-tipo="destinatario"]').forEach(function (box) {
         var cep = box.querySelector('[name="cep"]');
-        var cnpj = box.querySelector('[name="cnpj"]');
         if (cep) cep.addEventListener('blur', function () {
             viaCep(box, (cep.value || '').replace(/\D/g, ''));
         });
-        if (cnpj) cnpj.addEventListener('blur', function () {
-            consultarCnpj(box, (cnpj.value || '').replace(/\D/g, ''));
-        });
+        bindCnpjImport(box);
     });
     document.querySelectorAll('.cad-form-box[data-tipo="transportador"]').forEach(function (box) {
-        var cnpj = box.querySelector('[name="cnpj"]');
-        if (cnpj) cnpj.addEventListener('blur', function () {
-            var digitos = (cnpj.value || '').replace(/\D/g, '');
-            if (digitos.length !== 14) return;
-            fetch('{% url "fiscal_api_consulta_cnpj" %}', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf()},
-                body: JSON.stringify({ cnpj: digitos })
-            }).then(function (r) { return r.json(); }).then(function (data) {
-                if (!data.ok) return;
-                setBox(box, 'nome', data.nome);
-                setBox(box, 'inscricao_estadual', data.inscricao_estadual);
-                setBox(box, 'endereco', [data.logradouro, data.numero].filter(Boolean).join(', '));
-                setBox(box, 'municipio', data.municipio);
-                setBox(box, 'uf', data.uf);
-            }).catch(function () {});
-        });
+        bindCnpjImport(box);
     });
     document.querySelectorAll('.cad-salvar').forEach(function (btn) {
         btn.addEventListener('click', function () {
