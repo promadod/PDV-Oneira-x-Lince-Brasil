@@ -177,3 +177,85 @@ def retorno_lib_para_interno(payload: dict, *, numero: int | None = None, serie:
         out['caminho_danfe'] = payload['caminho_pdf']
         out['caminho_pdf'] = payload['caminho_pdf']
     return out
+
+
+def _extrair_cstat_evento(payload: dict) -> tuple[str, str, str]:
+    """Retorna (cStat, xMotivo, protocolo) de respostas de cancelamento/CC-e."""
+    if not isinstance(payload, dict):
+        return '', str(payload), ''
+    if payload.get('ok') is False:
+        return (
+            str(payload.get('codigo') or ''),
+            str(payload.get('erro') or payload.get('detalhe') or 'Erro ACBrLib'),
+            '',
+        )
+    resp = payload.get('resposta') if isinstance(payload.get('resposta'), dict) else {}
+    texto = str(payload.get('texto') or '')
+    cstat = str(_dig(
+        resp,
+        'cStat', 'Retorno.cStat', 'Evento.cStat', 'InfEvento.cStat',
+        'retEvento.cStat', 'retEvento.infEvento.cStat',
+        'EnvEvento.cStat', 'Cancelamento.cStat',
+        default='',
+    ) or '')
+    xmotivo = str(_dig(
+        resp,
+        'xMotivo', 'Retorno.xMotivo', 'Evento.xMotivo', 'InfEvento.xMotivo',
+        'retEvento.xMotivo', 'retEvento.infEvento.xMotivo',
+        'EnvEvento.xMotivo', 'Cancelamento.xMotivo', 'mensagem',
+        default='',
+    ) or '')
+    protocolo = str(_dig(
+        resp,
+        'nProt', 'Retorno.nProt', 'InfEvento.nProt', 'retEvento.infEvento.nProt',
+        'Cancelamento.nProt', 'Protocolo',
+        default='',
+    ) or '')
+    if not cstat:
+        m = re.search(r'\bcStat["\s:=]+(\d{3})\b', texto or str(resp), re.I)
+        if m:
+            cstat = m.group(1)
+    if not xmotivo:
+        m = re.search(r'\bxMotivo["\s:=]+"?([^"\n]+)"?', texto or str(resp), re.I)
+        if m:
+            xmotivo = m.group(1).strip()
+    return cstat, xmotivo, protocolo
+
+
+def retorno_cancelamento_lib(payload: dict) -> dict:
+    """Normaliza POST /cancelar do worker."""
+    cstat, xmotivo, protocolo = _extrair_cstat_evento(payload)
+    cstat = str(cstat or '').strip()
+    if cstat:
+        ok = cstat in ('101', '135', '155')
+    else:
+        ok = isinstance(payload, dict) and payload.get('ok') is True
+        if ok and not xmotivo:
+            xmotivo = 'Cancelamento enviado'
+    return {
+        'ok': ok,
+        'status': 'cancelado' if ok else 'erro',
+        'status_sefaz': cstat,
+        'mensagem_sefaz': xmotivo or ('Cancelamento homologado' if ok else 'Falha no cancelamento'),
+        'protocolo': protocolo,
+        'provedor': 'acbr_lib',
+        'raw': payload,
+    }
+
+
+def retorno_carta_correcao_lib(payload: dict) -> dict:
+    """Normaliza POST /carta-correcao do worker."""
+    cstat, xmotivo, protocolo = _extrair_cstat_evento(payload)
+    cstat = str(cstat or '').strip()
+    if cstat:
+        ok = cstat in ('135', '136')
+    else:
+        ok = isinstance(payload, dict) and payload.get('ok') is True
+    return {
+        'ok': ok,
+        'status_sefaz': cstat,
+        'mensagem_sefaz': xmotivo or ('Carta de correção registrada' if ok else 'Falha na CC-e'),
+        'protocolo': protocolo,
+        'provedor': 'acbr_lib',
+        'raw': payload,
+    }

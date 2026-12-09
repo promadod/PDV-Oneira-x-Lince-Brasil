@@ -515,25 +515,31 @@ def _disparar_emissao_focus(
     *,
     params_extra: dict | None = None,
 ) -> DocumentoFiscal:
-    if (getattr(cfg, 'provedor_emissao', 'lib') or 'lib') == 'lib' and _endpoint_tipo(doc.tipo) in ('nfce', 'nfe'):
-        return _disparar_emissao_acbr_lib(doc, cfg, payload)
-    if _provedor_acbr(cfg) and _endpoint_tipo(doc.tipo) in ('nfce', 'nfe'):
+    endpoint = _endpoint_tipo(doc.tipo)
+    # NF-e/NFC-e: somente ACBrLib (padrão) ou ACBr API — Focus removido.
+    if endpoint in ('nfce', 'nfe'):
+        if (getattr(cfg, 'provedor_emissao', 'lib') or 'lib') == 'lib':
+            return _disparar_emissao_acbr_lib(doc, cfg, payload)
+        if _provedor_acbr(cfg):
+            return _disparar_emissao_acbr(doc, cfg, payload)
+        raise FocusNFeError(
+            'Configure a ACBrLib Pro (certificado A1) em Integração API. '
+            'A emissão Focus NFe foi descontinuada neste sistema.',
+        )
+    # NFS-e ainda pode usar Focus se token existir (legado); caso contrário ACBr API.
+    if _provedor_acbr(cfg):
         return _disparar_emissao_acbr(doc, cfg, payload)
+    if not cfg.focus_token:
+        raise FocusNFeError('Configure as credenciais fiscais em Integração API.')
     DocumentoFiscalEvento.objects.create(
         documento=doc,
         tipo='envio',
-        descricao='Documento enviado para Focus NFe',
+        descricao='Documento enviado para Focus NFe (NFS-e legado)',
         payload=payload,
     )
     client = client_from_config(cfg)
-    endpoint = _endpoint_tipo(doc.tipo)
     try:
-        if endpoint == 'nfe':
-            retorno = client.emitir_nfe(doc.ref, payload, query_params=params_extra or None)
-        elif endpoint == 'nfse':
-            retorno = client.emitir_nfse(doc.ref, payload, query_params=params_extra or None)
-        else:
-            retorno = client.emitir_nfce(doc.ref, payload, query_params=params_extra or None)
+        retorno = client.emitir_nfse(doc.ref, payload, query_params=params_extra or None)
     except FocusNFeError as exc:
         doc.status = 'erro'
         doc.mensagem_sefaz = str(exc)
@@ -817,18 +823,116 @@ def _aplicar_retorno_focus(doc: DocumentoFiscal, retorno: dict):
     )
 
 
-def cancelar_documento(doc: DocumentoFiscal, justificativa: str):
-    cfg = get_or_create_config(doc.loja)
-    client = client_from_config(cfg)
-    endpoint = _endpoint_tipo(doc.tipo)
-    retorno = client.cancelar(endpoint, doc.ref, justificativa)
+def _cnpj_emitente_cfg(cfg: FiscalConfig) -> str:
+    return ''.join(c for c in str(getattr(cfg, 'cnpj', '') or '') if c.isdigit())
+
+
+def _cancelar_documento_acbr_lib(doc: DocumentoFiscal, cfg: FiscalConfig, justificativa: str):
+    from .acbr_lib_client import AcbrLibClient, AcbrLibError, acbr_lib_habilitada, config_worker_from_fiscal
+    from .acbr_lib_retorno import retorno_cancelamento_lib
+
+    if not acbr_lib_habilitada():
+        raise FocusNFeError('ACBrLib desabilitada no servidor (ACBR_LIB_ENABLED).')
+    if not (cfg.acbr_lib_pfx_path or '').strip():
+        raise FocusNFeError('Envie o certificado A1 (.pfx) em Integração API para cancelar via ACBrLib.')
+    if doc.status != 'autorizado':
+        raise FocusNFeError('Só documentos autorizados podem ser cancelados na SEFAZ.')
+    chave = ''.join(c for c in str(doc.chave_acesso or '') if c.isdigit())
+    if len(chave) != 44:
+        raise FocusNFeError('Documento sem chave de acesso válida para cancelamento.')
+    cnpj = _cnpj_emitente_cfg(cfg)
+    if len(cnpj) not in (11, 14):
+        raise FocusNFeError('CNPJ do emitente não configurado na Integração fiscal.')
+
+    worker_cfg = config_worker_from_fiscal(cfg)
+    worker_cfg['modelo'] = chave[20:22] if chave[20:22] in ('55', '65') else ('55' if doc.tipo == 'nfe' else '65')
+    try:
+        bruto = AcbrLibClient().cancelar(
+            worker_cfg,
+            chave=chave,
+            justificativa=justificativa,
+            cnpj=cnpj,
+            lote=max(1, int(doc.id or 1)),
+        )
+    except AcbrLibError as exc:
+        raise FocusNFeError(str(exc), status_code=exc.status_code, payload=exc.payload) from exc
+
+    interno = retorno_cancelamento_lib(bruto if isinstance(bruto, dict) else {})
+    if not interno.get('ok'):
+        raise FocusNFeError(
+            interno.get('mensagem_sefaz') or 'SEFAZ rejeitou o cancelamento.',
+            payload=interno,
+        )
     doc.status = 'cancelado'
     doc.cancelado_em = timezone.now()
     doc.motivo_cancelamento = justificativa
-    doc.payload_retorno = retorno if isinstance(retorno, dict) else {'raw': retorno}
+    if interno.get('status_sefaz'):
+        doc.status_sefaz = str(interno['status_sefaz'])
+    if interno.get('mensagem_sefaz'):
+        doc.mensagem_sefaz = str(interno['mensagem_sefaz'])
+    if interno.get('protocolo'):
+        doc.protocolo = str(interno['protocolo'])
+    doc.payload_retorno = interno
     doc.save()
     DocumentoFiscalEvento.objects.create(
-        documento=doc, tipo='cancelamento', descricao=justificativa, payload=doc.payload_retorno,
+        documento=doc, tipo='cancelamento', descricao=justificativa, payload=interno,
+    )
+    return doc
+
+
+def cancelar_documento(doc: DocumentoFiscal, justificativa: str):
+    """Cancela NF-e/NFC-e via ACBrLib Pro (SEFAZ). Sem Focus."""
+    cfg = get_or_create_config(doc.loja)
+    if _endpoint_tipo(doc.tipo) not in ('nfe', 'nfce'):
+        raise FocusNFeError('Cancelamento via ACBrLib disponível apenas para NF-e e NFC-e.')
+    # Integração Focus removida: sempre ACBrLib para documentos eletrônicos.
+    return _cancelar_documento_acbr_lib(doc, cfg, justificativa)
+
+
+def _carta_correcao_acbr_lib(doc: DocumentoFiscal, cfg: FiscalConfig, texto: str):
+    from .acbr_lib_client import AcbrLibClient, AcbrLibError, acbr_lib_habilitada, config_worker_from_fiscal
+    from .acbr_lib_retorno import retorno_carta_correcao_lib
+
+    if not acbr_lib_habilitada():
+        raise FocusNFeError('ACBrLib desabilitada no servidor (ACBR_LIB_ENABLED).')
+    if not (cfg.acbr_lib_pfx_path or '').strip():
+        raise FocusNFeError('Envie o certificado A1 (.pfx) em Integração API para enviar CC-e via ACBrLib.')
+    if doc.status != 'autorizado':
+        raise FocusNFeError('Só NF-e autorizadas aceitam carta de correção.')
+    chave = ''.join(c for c in str(doc.chave_acesso or '') if c.isdigit())
+    if len(chave) != 44:
+        raise FocusNFeError('Documento sem chave de acesso válida para CC-e.')
+    cnpj = _cnpj_emitente_cfg(cfg)
+    if len(cnpj) not in (11, 14):
+        raise FocusNFeError('CNPJ do emitente não configurado na Integração fiscal.')
+
+    # Sequência: 1 + quantidade de CC-e já registradas nos eventos.
+    n_seq = 1 + DocumentoFiscalEvento.objects.filter(documento=doc, tipo='carta_correcao').count()
+    worker_cfg = config_worker_from_fiscal(cfg)
+    worker_cfg['modelo'] = '55'
+    try:
+        bruto = AcbrLibClient().carta_correcao(
+            worker_cfg,
+            chave=chave,
+            correcao=texto,
+            cnpj=cnpj,
+            n_seq_evento=n_seq,
+            lote=max(1, int(doc.id or 1)),
+        )
+    except AcbrLibError as exc:
+        raise FocusNFeError(str(exc), status_code=exc.status_code, payload=exc.payload) from exc
+
+    interno = retorno_carta_correcao_lib(bruto if isinstance(bruto, dict) else {})
+    if not interno.get('ok'):
+        raise FocusNFeError(
+            interno.get('mensagem_sefaz') or 'SEFAZ rejeitou a carta de correção.',
+            payload=interno,
+        )
+    doc.carta_correcao = texto
+    doc.carta_correcao_em = timezone.now()
+    doc.save(update_fields=['carta_correcao', 'carta_correcao_em', 'atualizado_em'])
+    DocumentoFiscalEvento.objects.create(
+        documento=doc, tipo='carta_correcao', descricao=texto, payload=interno,
     )
     return doc
 
@@ -837,15 +941,7 @@ def carta_correcao_documento(doc: DocumentoFiscal, texto: str):
     if doc.tipo != 'nfe':
         raise FocusNFeError('Carta de correção disponível apenas para NF-e.')
     cfg = get_or_create_config(doc.loja)
-    client = client_from_config(cfg)
-    retorno = client.carta_correcao(doc.ref, texto)
-    doc.carta_correcao = texto
-    doc.carta_correcao_em = timezone.now()
-    doc.save(update_fields=['carta_correcao', 'carta_correcao_em', 'atualizado_em'])
-    DocumentoFiscalEvento.objects.create(
-        documento=doc, tipo='carta_correcao', descricao=texto, payload=retorno if isinstance(retorno, dict) else {},
-    )
-    return doc
+    return _carta_correcao_acbr_lib(doc, cfg, texto)
 
 
 def processar_webhook(payload: dict, headers: dict | None = None, loja=None):
