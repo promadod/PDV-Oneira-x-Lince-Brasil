@@ -469,12 +469,14 @@ def fiscal_produto_editar(request, produto_id):
 
 
 def _produtos_avulsa_json(loja):
-    from .nfe_cadastro import tipo_botijao_do_produto
+    from .nfe_cadastro import classificar_peso_produto, tipo_botijao_do_produto
     from .produto_fiscal import produto_tem_parametros_fiscais
 
     qs = Produto.objects.filter(loja=loja, ativo=True).select_related('dados_fiscais').order_by('nome_venda')
-    return [
-        {
+    out = []
+    for p in qs:
+        peso = classificar_peso_produto(p)
+        out.append({
             'id': p.id,
             'nome': p.nome_venda,
             'codigo_barras': (p.codigo_barras or '').strip(),
@@ -482,9 +484,11 @@ def _produtos_avulsa_json(loja):
             'tem_fiscal': produto_tem_parametros_fiscais(p),
             'url_fiscal': reverse('fiscal_produto_editar', args=[p.id]),
             'tipo_botijao': tipo_botijao_do_produto(p),
-        }
-        for p in qs
-    ]
+            'peso_especie': (peso or {}).get('especie') or '',
+            'peso_liquido_un': float((peso or {}).get('liquido_un') or 0),
+            'peso_bruto_un': float((peso or {}).get('bruto_un') or 0),
+        })
+    return out
 
 
 def _emitir_avulsa_ctx(request, loja, form, *, itens_inicial=None, pagamentos_inicial=None, doc_origem=None):
@@ -765,8 +769,6 @@ def fiscal_documento_editar(request, pk):
 
 
 def _editar_nfe(request, loja, doc):
-    from app_pdv.models import Cliente
-
     initial = dados_edicao_nfe(doc)
     itens_inicial = initial.pop('itens_inicial', [])
     pagamentos_inicial = initial.pop('pagamentos_inicial', [])
@@ -776,12 +778,11 @@ def _editar_nfe(request, loja, doc):
         if novo:
             return redirect('fiscal_documento_detalhe', pk=novo.id)
         itens_inicial, pagamentos_inicial = _nfe_listas_do_post(request, loja)
-    clientes = Cliente.objects.filter(loja=loja).order_by('nome')[:800]
     return render(
         request,
         'app_pdv/fiscal/emitir_nfe.html',
         _emitir_nfe_ctx(
-            request, loja, form, clientes=clientes, doc_origem=doc,
+            request, loja, form, doc_origem=doc,
             itens_inicial=itens_inicial, pagamentos_inicial=pagamentos_inicial,
         ),
     )
@@ -1555,18 +1556,18 @@ def _nfe_listas_do_post(request, loja):
     return itens_inicial, pagamentos_inicial
 
 
-def _emitir_nfe_ctx(request, loja, form, *, clientes, doc_origem=None, itens_inicial=None, pagamentos_inicial=None):
+def _emitir_nfe_ctx(request, loja, form, *, doc_origem=None, itens_inicial=None, pagamentos_inicial=None):
     from .forms import FORMA_PAGAMENTO_FISCAL
     return _ctx(
         request, loja,
         form=form,
-        clientes=clientes,
         doc_origem=doc_origem,
         fiscal_nav_ativa='nfe',
         produtos_json=json.dumps(_produtos_avulsa_json(loja)),
         formas_pagamento_json=json.dumps(list(FORMA_PAGAMENTO_FISCAL)),
         itens_inicial_json=json.dumps(itens_inicial or []),
         pagamentos_inicial_json=json.dumps(pagamentos_inicial or []),
+        consulta_cnpj_url=reverse('fiscal_api_consulta_cnpj'),
     )
 
 
@@ -1581,14 +1582,11 @@ def fiscal_emitir_nfe(request):
         if doc:
             return redirect('fiscal_documento_detalhe', pk=doc.id)
         itens_inicial, pagamentos_inicial = _nfe_listas_do_post(request, loja)
-    from app_pdv.models import Cliente
-
-    clientes = Cliente.objects.filter(loja=loja).order_by('nome')[:800]
     return render(
         request,
         'app_pdv/fiscal/emitir_nfe.html',
         _emitir_nfe_ctx(
-            request, loja, form, clientes=clientes,
+            request, loja, form,
             itens_inicial=itens_inicial, pagamentos_inicial=pagamentos_inicial,
         ),
     )
@@ -1706,3 +1704,67 @@ def fiscal_consulta_cnpj(request):
         provedores=PROVEDORES,
         resultado=resultado,
     ))
+
+
+@login_required
+@requer_acesso_fiscal
+@require_http_methods(['GET', 'POST'])
+def fiscal_api_consulta_cnpj(request):
+    """JSON para autofill na NF-e/Cadastro — tenta provedores ACBr em sequência."""
+    from .acbr_cnpj import PROVEDORES, consultar, montar_ficha
+
+    check_loja(request)
+    if request.method == 'POST':
+        try:
+            body = json.loads(request.body or '{}')
+        except json.JSONDecodeError:
+            body = {}
+        cnpj = body.get('cnpj') or request.POST.get('cnpj') or ''
+        provedor_pref = body.get('provedor') or request.POST.get('provedor')
+    else:
+        cnpj = request.GET.get('cnpj') or ''
+        provedor_pref = request.GET.get('provedor')
+    digitos = ''.join(c for c in str(cnpj) if c.isdigit())
+    if len(digitos) != 14:
+        return JsonResponse({'ok': False, 'erro': 'Informe um CNPJ com 14 dígitos.'}, status=400)
+
+    ordem = []
+    if provedor_pref not in (None, ''):
+        try:
+            ordem.append(int(provedor_pref))
+        except (TypeError, ValueError):
+            pass
+    for codigo, _nome in PROVEDORES:
+        if codigo not in ordem:
+            ordem.append(codigo)
+
+    ultimo_erro = 'Falha na consulta CNPJ.'
+    for provedor in ordem:
+        try:
+            bruto = consultar(digitos, provedor)
+            ficha = montar_ficha(bruto)
+            dados = bruto.get('dados') or {}
+            return JsonResponse({
+                'ok': True,
+                'provedor': provedor,
+                'provedor_nome': ficha.get('provedor_nome') or dict(PROVEDORES).get(provedor, ''),
+                'cnpj': digitos,
+                'nome': ficha.get('razao') or '',
+                'fantasia': ficha.get('fantasia') or '',
+                'inscricao_estadual': ficha.get('ie') or dados.get('InscricaoEstadual') or '',
+                'logradouro': dados.get('Endereco') or '',
+                'numero': dados.get('Numero') or '',
+                'complemento': dados.get('Complemento') or '',
+                'bairro': dados.get('Bairro') or '',
+                'municipio': dados.get('Cidade') or '',
+                'uf': (dados.get('UF') or '')[:2].upper(),
+                'cep': ''.join(c for c in str(dados.get('CEP') or '') if c.isdigit()),
+                'telefone': ficha.get('telefone') or '',
+                'indicador_ie': '1' if (ficha.get('ie') or '').strip() else '9',
+            })
+        except AcbrLibError as exc:
+            ultimo_erro = str(exc)
+        except Exception as exc:
+            logger.exception('fiscal_api_consulta_cnpj provedor=%s', provedor)
+            ultimo_erro = str(exc)
+    return JsonResponse({'ok': False, 'erro': ultimo_erro}, status=502)

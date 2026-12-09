@@ -1,6 +1,17 @@
+from unittest.mock import patch
+
 from django.test import SimpleTestCase
 
-from app_pdv.fiscal.acbr_cnpj import fmt_capital, fmt_cnpj, fmt_data, montar_ficha, parse_resposta, rotulos_dados, split_cnaes
+from app_pdv.fiscal.acbr_cnpj import (
+    consultar,
+    fmt_capital,
+    fmt_cnpj,
+    fmt_data,
+    montar_ficha,
+    parse_resposta,
+    rotulos_dados,
+    split_cnaes,
+)
 from app_pdv.fiscal.danfe_nfce_pdf import _eh_frase_homolog, _descricao_item, montar_danfe_nfce_pdf
 from xml.etree import ElementTree as ET
 
@@ -57,6 +68,21 @@ class ConsultaCnpjParseTests(SimpleTestCase):
         self.assertEqual(ficha['cnae_principal']['codigo'], '7490104')
         self.assertEqual(len(ficha['cnaes_secundarios']), 2)
         self.assertEqual(ficha['cep'], '06020-190')
+
+    @patch('app_pdv.fiscal.acbr_cnpj._worker_cnpj_disponivel', return_value=False)
+    @patch('app_pdv.fiscal.acbr_cnpj._consultar_brasilapi')
+    def test_consultar_fallback_http_sem_worker(self, mock_http, _mock_health):
+        mock_http.return_value = {
+            'ok': True,
+            'cnpj': '34028316000103',
+            'provedor': 1,
+            'provedor_nome': 'BrasilAPI (HTTP)',
+            'dados': {'RazaoSocial': 'CORREIOS', 'Cidade': 'BRASILIA', 'UF': 'DF'},
+            'fonte': 'brasilapi_http',
+        }
+        out = consultar('34028316000103', 1)
+        self.assertEqual(out['fonte'], 'brasilapi_http')
+        mock_http.assert_called_once()
 
 
 class DanfeHomologTests(SimpleTestCase):

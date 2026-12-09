@@ -197,11 +197,173 @@ def montar_ficha(resultado: dict) -> dict:
     }
 
 
+def _nome_provedor(provedor: int) -> str:
+    return dict(PROVEDORES).get(int(provedor or 1), f'Provedor {provedor}')
+
+
+def _consultar_brasilapi(cnpj: str) -> dict:
+    """Fallback HTTP quando o worker ACBrLib (:8091) não está no ar (ex.: runserver local)."""
+    import requests
+
+    url = f'https://brasilapi.com.br/api/cnpj/v1/{cnpj}'
+    resp = requests.get(url, timeout=20)
+    if resp.status_code == 404:
+        raise AcbrLibError('CNPJ não encontrado na BrasilAPI.', status_code=404)
+    if resp.status_code >= 400:
+        raise AcbrLibError(
+            f'BrasilAPI HTTP {resp.status_code}: {(resp.text or "")[:200]}',
+            status_code=resp.status_code,
+        )
+    data = resp.json() if resp.content else {}
+    if not isinstance(data, dict):
+        raise AcbrLibError('Resposta inválida da BrasilAPI.')
+    telefone = ' '.join(
+        p for p in [str(data.get('ddd_telefone_1') or '').strip(), str(data.get('ddd_telefone_2') or '').strip()] if p
+    )
+    cnae = data.get('cnae_fiscal')
+    cnae_desc = data.get('cnae_fiscal_descricao') or ''
+    cnae1 = f'{cnae} {cnae_desc}'.strip() if cnae else cnae_desc
+    secundarios = data.get('cnaes_secundarios') or []
+    cnae2_parts = []
+    for item in secundarios:
+        if isinstance(item, dict):
+            cnae2_parts.append(f'{item.get("codigo") or ""} {item.get("descricao") or ""}'.strip())
+        else:
+            cnae2_parts.append(str(item))
+    dados = {
+        'RazaoSocial': data.get('razao_social') or data.get('nome_fantasia') or '',
+        'Fantasia': data.get('nome_fantasia') or '',
+        'EmpresaTipo': data.get('descricao_identificador_matriz_filial') or data.get('descricao_tipo_logradouro') or '',
+        'Abertura': data.get('data_inicio_atividade') or '',
+        'Situacao': data.get('descricao_situacao_cadastral') or '',
+        'CapitalSocial': str(data.get('capital_social') or ''),
+        'NaturezaJuridica': data.get('natureza_juridica') or '',
+        'CNAE1': cnae1,
+        'CNAE2': '\n'.join(p for p in cnae2_parts if p),
+        'InscricaoEstadual': '',
+        'Endereco': ' '.join(
+            p for p in [data.get('descricao_tipo_logradouro') or '', data.get('logradouro') or ''] if p
+        ).strip() or (data.get('logradouro') or ''),
+        'Numero': str(data.get('numero') or ''),
+        'Complemento': data.get('complemento') or '',
+        'Bairro': data.get('bairro') or '',
+        'Cidade': data.get('municipio') or '',
+        'UF': (data.get('uf') or '')[:2].upper(),
+        'CEP': _digitos(str(data.get('cep') or '')),
+        'Email': data.get('email') or '',
+        'Telefone': telefone,
+    }
+    return {
+        'ok': True,
+        'cnpj': cnpj,
+        'provedor': 1,
+        'provedor_nome': 'BrasilAPI (HTTP)',
+        'dados': dados,
+        'texto': '',
+        'fonte': 'brasilapi_http',
+    }
+
+
+def _consultar_receitaws(cnpj: str) -> dict:
+    import requests
+
+    url = f'https://www.receitaws.com.br/v1/cnpj/{cnpj}'
+    resp = requests.get(url, timeout=25, headers={'Accept': 'application/json'})
+    if resp.status_code >= 400:
+        raise AcbrLibError(
+            f'ReceitaWS HTTP {resp.status_code}: {(resp.text or "")[:200]}',
+            status_code=resp.status_code,
+        )
+    data = resp.json() if resp.content else {}
+    if not isinstance(data, dict):
+        raise AcbrLibError('Resposta inválida da ReceitaWS.')
+    if (data.get('status') or '').upper() == 'ERROR':
+        raise AcbrLibError(data.get('message') or 'CNPJ não encontrado na ReceitaWS.')
+    dados = {
+        'RazaoSocial': data.get('nome') or '',
+        'Fantasia': data.get('fantasia') or '',
+        'EmpresaTipo': data.get('tipo') or '',
+        'Abertura': data.get('abertura') or '',
+        'Situacao': data.get('situacao') or '',
+        'CapitalSocial': str(data.get('capital_social') or ''),
+        'NaturezaJuridica': data.get('natureza_juridica') or '',
+        'CNAE1': data.get('atividade_principal', [{}])[0].get('text', '') if isinstance(data.get('atividade_principal'), list) and data.get('atividade_principal') else '',
+        'CNAE2': '',
+        'InscricaoEstadual': '',
+        'Endereco': data.get('logradouro') or '',
+        'Numero': str(data.get('numero') or ''),
+        'Complemento': data.get('complemento') or '',
+        'Bairro': data.get('bairro') or '',
+        'Cidade': data.get('municipio') or '',
+        'UF': (data.get('uf') or '')[:2].upper(),
+        'CEP': _digitos(str(data.get('cep') or '')),
+        'Email': data.get('email') or '',
+        'Telefone': data.get('telefone') or '',
+    }
+    return {
+        'ok': True,
+        'cnpj': cnpj,
+        'provedor': 2,
+        'provedor_nome': 'ReceitaWS (HTTP)',
+        'dados': dados,
+        'texto': '',
+        'fonte': 'receitaws_http',
+    }
+
+
+def consultar_http(cnpj: str, provedor: int = 1) -> dict:
+    """Consulta pública sem worker ACBrLib (útil no Windows/runserver local)."""
+    digitos = _digitos(cnpj)
+    if len(digitos) != 14:
+        raise AcbrLibError('Informe um CNPJ com 14 dígitos.')
+    provedor = int(provedor or 1)
+    if provedor == 2:
+        return _consultar_receitaws(digitos)
+    # 1 BrasilAPI e 3 CNPJ.ws (sem chave) → BrasilAPI
+    return _consultar_brasilapi(digitos)
+
+
+def _worker_cnpj_disponivel() -> bool:
+    """Health rápido do sidecar; evita retry/log barulhento no runserver local sem :8091."""
+    import requests
+
+    from .acbr_lib_client import worker_base_url
+
+    try:
+        resp = requests.get(f'{worker_base_url()}/health', timeout=1.2)
+        return resp.status_code < 500
+    except requests.RequestException:
+        return False
+
+
 def consultar(cnpj: str, provedor: int = 1) -> dict:
-    return client_from_settings().consultar_cnpj(cnpj, provedor)
+    """Tenta worker ACBrLib; se :8091 estiver fora, usa BrasilAPI/ReceitaWS via HTTP."""
+    import logging
+
+    digitos = _digitos(cnpj)
+    if _worker_cnpj_disponivel():
+        try:
+            return client_from_settings().consultar_cnpj(digitos, provedor)
+        except AcbrLibError as exc:
+            msg = str(exc).lower()
+            conexao = (
+                'conexão' in msg or 'conexao' in msg or 'inacess' in msg
+                or 'refused' in msg or '10061' in msg or 'failed to establish' in msg
+            )
+            if not conexao and getattr(exc, 'status_code', None) not in (None, 502, 503, 504):
+                raise
+            logging.getLogger(__name__).warning(
+                'Worker ACBrLib falhou na consulta CNPJ; fallback HTTP provedor=%s (%s)',
+                provedor, exc,
+            )
+    else:
+        logging.getLogger(__name__).info(
+            'Worker ACBrLib ausente; consulta CNPJ via HTTP (provedor=%s)', provedor,
+        )
+    return consultar_http(digitos, provedor)
 
 
 __all__ = [
-    'AcbrLibError', 'CAMPOS', 'PROVEDORES', 'consultar', 'fmt_cnpj',
+    'AcbrLibError', 'CAMPOS', 'PROVEDORES', 'consultar', 'consultar_http', 'fmt_cnpj',
     'montar_ficha', 'parse_resposta', 'rotulos_dados', 'split_cnaes',
 ]

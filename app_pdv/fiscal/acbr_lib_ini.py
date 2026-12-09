@@ -379,15 +379,18 @@ def montar_ini_nfe(
         pagamentos = [{'forma_pagamento': '01', 'valor_pagamento': v_nf}]
     for i, pag in enumerate(pagamentos, start=1):
         tpag = str(pag.get('forma_pagamento') or '01').zfill(2)[:2]
-        pairs = {
-            'tPag': tpag,
-            'vPag': _fmt_money(pag.get('valor_pagamento') or v_nf),
-            'indPag': '0',
-        }
-        if tpag == '99':
-            pairs['xPag'] = (str(pag.get('descricao_pagamento') or 'Outros').strip() or 'Outros')[:60]
-        if tpag in _TPAG_COM_CARTAO:
-            pairs['tpIntegra'] = '2'
+        if tpag == '90':
+            pairs = {'tPag': '90', 'vPag': '0.00', 'indPag': '0'}
+        else:
+            pairs = {
+                'tPag': tpag,
+                'vPag': _fmt_money(pag.get('valor_pagamento') or v_nf),
+                'indPag': '0',
+            }
+            if tpag == '99':
+                pairs['xPag'] = (str(pag.get('descricao_pagamento') or 'Outros').strip() or 'Outros')[:60]
+            if tpag in _TPAG_COM_CARTAO:
+                pairs['tpIntegra'] = '2'
         sections.append(_section(f'pag{i:03d}', pairs))
 
     return '\n\n'.join(sections) + '\n'

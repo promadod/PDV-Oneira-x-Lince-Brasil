@@ -15,6 +15,9 @@ _TPAG_COM_CARTAO = {'03', '04', '17'}
 def _det_pagamento(pag: dict, v_nf: float) -> dict:
     """Grupo detPag. Cartão e PIX sem TEF vão como pagamento não integrado."""
     tpag = str(pag.get('forma_pagamento') or '01').zfill(2)[:2]
+    if tpag == '90':
+        # SEFAZ: sem ocorrência de pagamento — vPag = 0.
+        return {'tPag': '90', 'vPag': 0}
     det = {
         'tPag': tpag,
         'vPag': round(_num(pag.get('valor_pagamento'), v_nf), 2),
