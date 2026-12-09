@@ -204,9 +204,12 @@
         if (countEl) countEl.textContent = String(itens.length);
         const total = Math.max(Math.round(totalNota() * 100) / 100, 0);
         const pago = Math.round(totalPago() * 100) / 100;
-        const ok = itens.length && pags.length && Math.abs(pago - total) < 0.05;
-        totaisEl.textContent = 'Total: R$ ' + money(total) + ' · Pagamentos: R$ ' + money(pago)
-            + (itens.length && pags.length && !ok ? ' (a soma deve igualar o total)' : '');
+        const semPag = pags.length === 1 && String(pags[0].forma_pagamento) === '90';
+        const ok = itens.length && pags.length && (semPag || Math.abs(pago - total) < 0.05);
+        totaisEl.textContent = semPag
+            ? ('Total: R$ ' + money(total) + ' · Sem ocorrência de pagamento')
+            : ('Total: R$ ' + money(total) + ' · Pagamentos: R$ ' + money(pago)
+                + (itens.length && pags.length && !ok ? ' (a soma deve igualar o total)' : ''));
         totaisEl.style.color = (!itens.length || !pags.length) ? '#888' : (ok ? '#03dac6' : '#cf6679');
         if (!inpPagValor.dataset.manual) inpPagValor.value = money(Math.max(total - pago, 0));
         syncHidden();
@@ -284,11 +287,29 @@
         render();
     });
     document.getElementById('btn-add-pag').addEventListener('click', function () {
+        const forma = selPag.value || '01';
+        if (forma === '90') {
+            pags.length = 0;
+            pags.push({ forma_pagamento: '90', valor_pagamento: 0 });
+            inpPagValor.value = '0.00';
+            inpPagValor.dataset.manual = '1';
+            render();
+            return;
+        }
         const valor = num(inpPagValor);
         if (valor <= 0) { alert('Informe o valor do pagamento.'); return; }
-        pags.push({ forma_pagamento: selPag.value || '01', valor_pagamento: valor });
+        for (let pi = pags.length - 1; pi >= 0; pi--) {
+            if (String(pags[pi].forma_pagamento) === '90') pags.splice(pi, 1);
+        }
+        pags.push({ forma_pagamento: forma, valor_pagamento: valor });
         delete inpPagValor.dataset.manual;
         render();
+    });
+    selPag.addEventListener('change', function () {
+        if (selPag.value === '90') {
+            inpPagValor.value = '0.00';
+            inpPagValor.dataset.manual = '1';
+        }
     });
     listaItens.addEventListener('click', function (ev) {
         const btn = ev.target.closest('.js-del-item');

@@ -119,6 +119,7 @@ FORMA_PAGAMENTO_FISCAL = [
     ('17', '17 — PIX'),
     ('03', '03 — Cartão crédito'),
     ('04', '04 — Cartão débito'),
+    ('90', '90 — Sem ocorrência de pagamento'),
     ('99', '99 — Outros'),
 ]
 
@@ -349,7 +350,7 @@ class EmitirNFeForm(forms.Form):
     )
     nome_destinatario = forms.CharField(
         label='Nome / razão social *',
-        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_nome_destinatario', 'list': 'lista_clientes_nfe'}),
+        widget=forms.TextInput(attrs={'class': 'form-control', 'id': 'id_nome_destinatario'}),
     )
     cep = forms.CharField(
         label='CEP *',
@@ -977,18 +978,28 @@ def parse_pagamentos_avulsa(post, total):
     valores = post.getlist('pag_valor')
     if not formas:
         forma = str(post.get('forma_pagamento') or '99').strip() or '99'
+        forma = forma.zfill(2)[:2]
+        if forma == '90':
+            return [{'forma_pagamento': '90', 'valor_pagamento': 0.0}]
         return [{'forma_pagamento': forma, 'valor_pagamento': round(float(total), 2)}]
     pagamentos = []
     for i, forma in enumerate(formas):
+        codigo = str(forma).zfill(2)[:2]
         valor = float(_dec_post(valores[i] if i < len(valores) else '0'))
+        if codigo == '90':
+            pagamentos.append({'forma_pagamento': '90', 'valor_pagamento': 0.0})
+            continue
         if valor <= 0:
             continue
         pagamentos.append({
-            'forma_pagamento': str(forma).zfill(2)[:2],
+            'forma_pagamento': codigo,
             'valor_pagamento': round(valor, 2),
         })
     if not pagamentos:
         raise forms.ValidationError('Informe ao menos uma forma de pagamento com valor.')
+    # Sem ocorrência não mistura com outras formas na mesma nota.
+    if any(p['forma_pagamento'] == '90' for p in pagamentos):
+        return [{'forma_pagamento': '90', 'valor_pagamento': 0.0}]
     return pagamentos
 
 

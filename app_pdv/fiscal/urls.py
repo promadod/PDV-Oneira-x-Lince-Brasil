@@ -28,6 +28,7 @@ urlpatterns = [
     path('cadastro/', views.fiscal_cadastro, name='fiscal_cadastro'),
     path('cadastro/api/<str:tipo>/', views.fiscal_cadastro_api, name='fiscal_cadastro_api'),
     path('cadastro/api/<str:tipo>/<int:pk>/', views.fiscal_cadastro_api_item, name='fiscal_cadastro_api_item'),
+    path('api/consulta-cnpj/', views.fiscal_api_consulta_cnpj, name='fiscal_api_consulta_cnpj'),
     path('natureza/criar/', views.fiscal_natureza_criar, name='fiscal_natureza_criar'),
     path('emitir/lote/', views.fiscal_emitir_lote, name='fiscal_emitir_lote'),
     path('contabilidade/', views.fiscal_contabilidade, name='fiscal_contabilidade'),

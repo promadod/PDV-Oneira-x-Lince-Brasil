@@ -220,6 +220,74 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         });
         return data;
     }
+    function setBox(box, name, val) {
+        var el = box.querySelector('[name="' + name + '"]');
+        if (el && val !== undefined && val !== null && val !== '') el.value = val;
+    }
+    function viaCep(box, cepDigits) {
+        if (!cepDigits || cepDigits.length !== 8) return;
+        fetch('https://viacep.com.br/ws/' + cepDigits + '/json/')
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (data.erro) return;
+                setBox(box, 'logradouro', data.logradouro);
+                setBox(box, 'bairro', data.bairro);
+                setBox(box, 'municipio', data.localidade);
+                setBox(box, 'uf', data.uf);
+                setBox(box, 'codigo_municipio', data.ibge);
+            }).catch(function () {});
+    }
+    function consultarCnpj(box, cnpjDigits) {
+        if (!cnpjDigits || cnpjDigits.length !== 14) return;
+        fetch('{% url "fiscal_api_consulta_cnpj" %}', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf()},
+            body: JSON.stringify({ cnpj: cnpjDigits })
+        }).then(function (r) { return r.json(); }).then(function (data) {
+            if (!data.ok) return;
+            setBox(box, 'nome', data.nome);
+            setBox(box, 'cnpj', cnpjDigits);
+            setBox(box, 'inscricao_estadual', data.inscricao_estadual);
+            if (data.inscricao_estadual) setBox(box, 'indicador_ie', '1');
+            setBox(box, 'cep', data.cep);
+            setBox(box, 'logradouro', data.logradouro);
+            setBox(box, 'numero', data.numero);
+            setBox(box, 'complemento', data.complemento);
+            setBox(box, 'bairro', data.bairro);
+            setBox(box, 'municipio', data.municipio);
+            setBox(box, 'uf', data.uf);
+            if (data.cep) viaCep(box, data.cep);
+        }).catch(function () {});
+    }
+    document.querySelectorAll('.cad-form-box[data-tipo="destinatario"]').forEach(function (box) {
+        var cep = box.querySelector('[name="cep"]');
+        var cnpj = box.querySelector('[name="cnpj"]');
+        if (cep) cep.addEventListener('blur', function () {
+            viaCep(box, (cep.value || '').replace(/\D/g, ''));
+        });
+        if (cnpj) cnpj.addEventListener('blur', function () {
+            consultarCnpj(box, (cnpj.value || '').replace(/\D/g, ''));
+        });
+    });
+    document.querySelectorAll('.cad-form-box[data-tipo="transportador"]').forEach(function (box) {
+        var cnpj = box.querySelector('[name="cnpj"]');
+        if (cnpj) cnpj.addEventListener('blur', function () {
+            var digitos = (cnpj.value || '').replace(/\D/g, '');
+            if (digitos.length !== 14) return;
+            fetch('{% url "fiscal_api_consulta_cnpj" %}', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf()},
+                body: JSON.stringify({ cnpj: digitos })
+            }).then(function (r) { return r.json(); }).then(function (data) {
+                if (!data.ok) return;
+                setBox(box, 'nome', data.nome);
+                setBox(box, 'inscricao_estadual', data.inscricao_estadual);
+                setBox(box, 'endereco', [data.logradouro, data.numero].filter(Boolean).join(', '));
+                setBox(box, 'municipio', data.municipio);
+                setBox(box, 'uf', data.uf);
+            }).catch(function () {});
+        });
+    });
     document.querySelectorAll('.cad-salvar').forEach(function (btn) {
         btn.addEventListener('click', function () {
             var box = btn.closest('.cad-form-box');

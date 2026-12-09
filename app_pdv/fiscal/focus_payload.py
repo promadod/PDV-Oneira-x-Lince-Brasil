@@ -490,7 +490,8 @@ def aplicar_transportador_combustivel(cfg: FiscalConfig, payload: dict) -> dict:
         }
         if q_kg > 0:
             vol['peso_liquido'] = round(q_kg, 3)
-            vol['peso_bruto'] = round(q_kg + (n_vol * 15), 3)
+            # Fallback P13: vasilhame vazio 14 kg/un quando não veio peso bruto do form.
+            vol['peso_bruto'] = round(q_kg + (n_vol * 14), 3)
         payload['volumes'] = [vol]
     # Frete 9 + grupo transporta = rejeição 845. 0 = por conta do emitente (dados da loja).
     if payload.get('transportador') and _mod_frete_sem_transporte(payload.get('modalidade_frete')):

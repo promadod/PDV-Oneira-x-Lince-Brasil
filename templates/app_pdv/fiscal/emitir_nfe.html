@@ -87,14 +87,6 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
     <div class="nfe-badge-saida"><i class="fas fa-file-export"></i> NF-e Saída</div>
 </div>
 
-<datalist id="lista_clientes_nfe">
-    {% for cliente in clientes %}
-    <option value="{{ cliente.nome }}"
-            data-endereco="{{ cliente.endereco|default:''|escape }}"
-            data-bairro="{{ cliente.bairro|default:''|escape }}"></option>
-    {% endfor %}
-</datalist>
-
 <div id="modal-fiscal-erro" class="modal-fiscal-erro-overlay" role="alertdialog" aria-modal="true" aria-labelledby="modal-fiscal-erro-titulo">
     <div class="modal-fiscal-erro-box">
         <h3 id="modal-fiscal-erro-titulo"><i class="fas fa-exclamation-triangle"></i> ERRO</h3>
@@ -152,7 +144,7 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
                     {{ form.nome_destinatario }}
                     <button type="button" id="btn-importar-destinatario" class="btn btn-novo-cliente" title="Importar destinatário" data-importar="destinatario"><i class="fas fa-plus"></i></button>
                 </div>
-                <p class="nfe-hint">Use + para importar de Fiscal → Cadastro. Sugestões também vêm dos clientes do PDV.</p>
+                <p class="nfe-hint">Use + para importar destinatário cadastrado em Fiscal → Cadastro (independente do cliente de venda do PDV).</p>
             </div>
             <div><label>CNPJ</label>{{ form.cnpj_destinatario }}</div>
             <div><label>CPF</label>{{ form.cpf_destinatario }}</div>
@@ -237,7 +229,7 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
             <div><label>Numeração</label>{{ form.numeracao_volumes }}</div>
             <div><label>Peso bruto (kg)</label>{{ form.peso_bruto }}</div>
             <div><label>Peso líquido (kg)</label>{{ form.peso_liquido }}</div>
-            <p class="span-2 nfe-hint" style="margin:0;">P13/P20/P45: pesos calculados automaticamente (editáveis). Vazio: P13=15, P20=19, P45=36 kg/un.</p>
+            <p class="span-2 nfe-hint" style="margin:0;">Cheio: P13=28, P20=46, P45=98 kg bruto. Vasilhame: 13→14, 20→21, 45→46 (bruto=líquido). Galão água 20L=21. Editável.</p>
         </div>
     </details>
 
@@ -336,12 +328,15 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         setMoney('nfe_total_frete', frete);
         setMoney('nfe_resumo_itens', total);
         setMoney('nfe_total_geral', total);
+        var semPag = pags.length === 1 && String(pags[0].forma_pagamento) === '90';
         var pago = pags.reduce(function (s, p) { return s + (parseFloat(p.valor_pagamento) || 0); }, 0);
         var pagEl = document.getElementById('nfe-totais-pag');
         if (pagEl) {
-            var ok = itens.length && pags.length && Math.abs(pago - (t.liquido + extras)) < 0.05;
-            pagEl.textContent = 'Total: ' + brl(t.liquido + extras) + ' · Pagamentos: ' + brl(pago)
-                + (itens.length && pags.length && !ok ? ' (a soma deve igualar o total)' : '');
+            var ok = itens.length && pags.length && (semPag || Math.abs(pago - (t.liquido + extras)) < 0.05);
+            pagEl.textContent = semPag
+                ? 'Total: ' + brl(t.liquido + extras) + ' · Sem ocorrência de pagamento'
+                : ('Total: ' + brl(t.liquido + extras) + ' · Pagamentos: ' + brl(pago)
+                    + (itens.length && pags.length && !ok ? ' (a soma deve igualar o total)' : ''));
             pagEl.style.color = (!itens.length || !pags.length) ? '#888' : (ok ? '#03dac6' : '#cf6679');
         }
         var inpPag = document.getElementById('nfe-comp-pag-valor');
@@ -487,9 +482,20 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
     });
     var btnAddPag = document.getElementById('nfe-add-pag');
     if (btnAddPag) btnAddPag.addEventListener('click', function () {
+        var forma = (selPag && selPag.value) || '01';
+        if (forma === '90') {
+            pags.length = 0;
+            pags.push({ forma_pagamento: '90', valor_pagamento: 0 });
+            if (inpPagValor) { inpPagValor.value = '0.00'; inpPagValor.dataset.manual = '1'; }
+            renderNfeListas();
+            return;
+        }
         var valor = numEl(inpPagValor);
         if (valor <= 0) { alert('Informe o valor do pagamento.'); return; }
-        pags.push({ forma_pagamento: (selPag && selPag.value) || '01', valor_pagamento: valor });
+        for (var pi = pags.length - 1; pi >= 0; pi--) {
+            if (String(pags[pi].forma_pagamento) === '90') pags.splice(pi, 1);
+        }
+        pags.push({ forma_pagamento: forma, valor_pagamento: valor });
         if (inpPagValor) delete inpPagValor.dataset.manual;
         renderNfeListas();
     });
@@ -544,12 +550,33 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         if (c.length !== 4) return false;
         return c.charAt(1) === '6' && '567'.indexOf(c.charAt(2)) >= 0;
     }
-    var PESO_VAZIO = { '13': 15, '20': 19, '45': 36 };
-    function tipoBotijaoItem(i) {
+    function pesoInfoItem(i) {
         var p = produtoPorId(i.produto_id);
-        if (p && p.tipo_botijao) return String(p.tipo_botijao);
-        var m = String(nomeProduto(i.produto_id) || '').match(/(?:^|[^A-Za-z0-9])P\s*(13|20|45)(?:\b|[^0-9])/i);
-        return m ? String(parseInt(m[1], 10)) : '';
+        if (p && p.peso_bruto_un > 0) {
+            return { liquidoUn: p.peso_liquido_un || p.peso_bruto_un, brutoUn: p.peso_bruto_un };
+        }
+        var nome = String((p && p.nome) || nomeProduto(i.produto_id) || '');
+        if (/^\s*VASILHAME\b/i.test(nome)) {
+            if (/AGUA|ÁGUA/i.test(nome)) return { liquidoUn: 1, brutoUn: 1 };
+            var mv = nome.match(/(\d+)\s*KG/i);
+            var mapaV = { '13': 14, '20': 21, '45': 46 };
+            if (mv && mapaV[String(parseInt(mv[1], 10))]) {
+                var vv = mapaV[String(parseInt(mv[1], 10))];
+                return { liquidoUn: vv, brutoUn: vv };
+            }
+        }
+        if (/GAL[AÃ]O/i.test(nome) && /AGUA|ÁGUA|20/i.test(nome)) {
+            return { liquidoUn: 21, brutoUn: 21 };
+        }
+        var m = nome.match(/(?:^|[^A-Za-z0-9])P\s*(13|20|45)(?:\b|[^0-9])/i);
+        if (m) {
+            var t = String(parseInt(m[1], 10));
+            var brutoMap = { '13': 28, '20': 46, '45': 98 };
+            var vazioMap = { '13': 14, '20': 21, '45': 46 };
+            var b = brutoMap[t], v = vazioMap[t];
+            return { liquidoUn: b - v, brutoUn: b };
+        }
+        return null;
     }
     function autoCombustivelNfe() {
         var cf = cfop ? cfop.value : '';
@@ -559,19 +586,17 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
                 trib.value = 'cst_61_combustivel';
             }
         }
-        var liquido = 0, bruto = 0, qtdVols = 0, temBotijao = false;
+        var liquido = 0, bruto = 0, qtdVols = 0, temPeso = false;
         itens.forEach(function (i) {
-            var tipo = tipoBotijaoItem(i);
+            var info = pesoInfoItem(i);
             var qtd = parseFloat(i.quantidade) || 0;
-            if (!tipo || qtd <= 0 || !PESO_VAZIO[tipo]) return;
-            temBotijao = true;
-            var liqUn = parseFloat(tipo);
-            var vazUn = PESO_VAZIO[tipo];
-            liquido += qtd * liqUn;
-            bruto += qtd * (liqUn + vazUn);
+            if (!info || qtd <= 0) return;
+            temPeso = true;
+            liquido += qtd * info.liquidoUn;
+            bruto += qtd * info.brutoUn;
             qtdVols += Math.round(qtd) || 0;
         });
-        if (!temBotijao) return;
+        if (!temPeso) return;
         var pesoL = document.getElementById('id_peso_liquido');
         var pesoB = document.getElementById('id_peso_bruto');
         var qvol = document.getElementById('id_quantidade_volumes');
@@ -731,21 +756,10 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
     }
     if (cpfEl) cpfEl.addEventListener('blur', syncDocTipo);
 
-    var nomeInput = document.getElementById('id_nome_destinatario');
-    var datalist = document.getElementById('lista_clientes_nfe');
-    if (nomeInput && datalist) {
-        nomeInput.addEventListener('change', function () {
-            var val = nomeInput.value.trim();
-            datalist.querySelectorAll('option').forEach(function (opt) {
-                if (opt.value !== val) return;
-                var log = document.getElementById('id_logradouro');
-                var bairro = document.getElementById('id_bairro');
-                if (log && opt.dataset.endereco) log.value = opt.dataset.endereco;
-                if (bairro && opt.dataset.bairro) bairro.value = opt.dataset.bairro;
-            });
-        });
+    function csrfToken() {
+        var el = document.querySelector('[name=csrfmiddlewaretoken]');
+        return el ? el.value : '';
     }
-
     var cepEl = document.getElementById('id_cep');
     var ibgeEl = document.getElementById('id_codigo_municipio');
     function preencherEnderecoViaCep(cepDigits) {
@@ -773,6 +787,51 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
     if (cepEl) {
         cepEl.addEventListener('blur', function () {
             preencherEnderecoViaCep((cepEl.value || '').replace(/\D/g, ''));
+        });
+    }
+
+    function consultarCnpjDestinatario() {
+        if (!cnpjEl) return;
+        var digitos = (cnpjEl.value || '').replace(/\D/g, '');
+        if (digitos.length !== 14) return;
+        fetch('{% url "fiscal_api_consulta_cnpj" %}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken()
+            },
+            body: JSON.stringify({ cnpj: digitos })
+        }).then(function (r) { return r.json(); }).then(function (data) {
+            if (!data.ok) return;
+            setVal('id_nome_destinatario', data.nome);
+            setVal('id_cnpj_destinatario', digitos);
+            if (data.inscricao_estadual) {
+                setVal('id_inscricao_estadual_destinatario', data.inscricao_estadual);
+                setVal('id_indicador_ie_destinatario', '1');
+            } else {
+                setVal('id_indicador_ie_destinatario', '9');
+            }
+            if (data.cep) setVal('id_cep', data.cep);
+            if (data.logradouro) setVal('id_logradouro', data.logradouro);
+            if (data.numero) setVal('id_numero', data.numero);
+            if (data.complemento) setVal('id_complemento', data.complemento);
+            if (data.bairro) setVal('id_bairro', data.bairro);
+            if (data.municipio) setVal('id_municipio', data.municipio);
+            if (data.uf) setVal('id_uf', data.uf);
+            if (typeof syncIeField === 'function') syncIeField();
+            if (data.cep && data.cep.length === 8) preencherEnderecoViaCep(data.cep);
+        }).catch(function () {});
+    }
+    if (cnpjEl) {
+        cnpjEl.addEventListener('blur', consultarCnpjDestinatario);
+    }
+
+    if (selPag) {
+        selPag.addEventListener('change', function () {
+            if (selPag.value === '90' && inpPagValor) {
+                inpPagValor.value = '0.00';
+                inpPagValor.dataset.manual = '1';
+            }
         });
     }
 

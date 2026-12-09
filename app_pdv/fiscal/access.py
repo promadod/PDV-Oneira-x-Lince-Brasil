@@ -49,6 +49,7 @@ _URL_PARA_TELA = {
     'fiscal_cadastro': 'nfe',
     'fiscal_cadastro_api': 'nfe',
     'fiscal_cadastro_api_item': 'nfe',
+    'fiscal_api_consulta_cnpj': 'nfe',
     'fiscal_contabilidade': 'contabilidade',
     'fiscal_contabilidade_baixar': 'contabilidade',
     'fiscal_relatorios': 'relatorios',
