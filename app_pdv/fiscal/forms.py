@@ -114,11 +114,23 @@ class ProdutoDadosFiscaisForm(forms.ModelForm):
             field.widget.attrs.setdefault('class', 'form-control')
 
 
+# Tabela tPag SEFAZ / ACBrLib (NF-e e NFC-e).
 FORMA_PAGAMENTO_FISCAL = [
     ('01', '01 — Dinheiro'),
+    ('02', '02 — Cheque'),
+    ('03', '03 — Cartão de crédito'),
+    ('04', '04 — Cartão de débito'),
+    ('05', '05 — Crédito loja'),
+    ('10', '10 — Vale alimentação'),
+    ('11', '11 — Vale refeição'),
+    ('12', '12 — Vale presente'),
+    ('13', '13 — Vale combustível'),
+    ('14', '14 — Duplicata mercantil'),
+    ('15', '15 — Boleto bancário'),
+    ('16', '16 — Depósito bancário'),
     ('17', '17 — PIX'),
-    ('03', '03 — Cartão crédito'),
-    ('04', '04 — Cartão débito'),
+    ('18', '18 — Transferência bancária / Carteira digital'),
+    ('19', '19 — Programa de fidelidade / Cashback'),
     ('90', '90 — Sem ocorrência de pagamento'),
     ('99', '99 — Outros'),
 ]
@@ -656,6 +668,21 @@ class EmitirNFeForm(forms.Form):
             itens = []
         if not itens:
             raise forms.ValidationError('Adicione ao menos um produto à NF-e.')
+        # Lojas revenda_gas: não misturar cheio (P13/P20/P45) com vasilhame na mesma nota.
+        if loja and (getattr(loja, 'segmento', '') or '') == 'revenda_gas':
+            from .nfe_cadastro import classificar_peso_produto
+            tem_cheio = tem_vasilhame = False
+            for linha in itens:
+                info = classificar_peso_produto(linha['produto'])
+                esp = (info or {}).get('especie') or ''
+                if esp == 'cheio':
+                    tem_cheio = True
+                elif esp == 'vasilhame':
+                    tem_vasilhame = True
+            if tem_cheio and tem_vasilhame:
+                raise forms.ValidationError(
+                    'Não é permitido vincular produto cheio (P13/P20/P45) com vasilhame na mesma NF-e.',
+                )
         cleaned['itens'] = itens
         primeiro = itens[0]
         cleaned['produto_id'] = str(primeiro['produto'].id)

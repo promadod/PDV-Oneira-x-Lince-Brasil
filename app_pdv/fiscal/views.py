@@ -476,6 +476,7 @@ def _produtos_avulsa_json(loja):
     out = []
     for p in qs:
         peso = classificar_peso_produto(p)
+        especie = (peso or {}).get('especie') or ''
         out.append({
             'id': p.id,
             'nome': p.nome_venda,
@@ -484,7 +485,8 @@ def _produtos_avulsa_json(loja):
             'tem_fiscal': produto_tem_parametros_fiscais(p),
             'url_fiscal': reverse('fiscal_produto_editar', args=[p.id]),
             'tipo_botijao': tipo_botijao_do_produto(p),
-            'peso_especie': (peso or {}).get('especie') or '',
+            'peso_especie': especie,
+            'especie_gas': especie,  # cheio | vasilhame | galao
             'peso_liquido_un': float((peso or {}).get('liquido_un') or 0),
             'peso_bruto_un': float((peso or {}).get('bruto_un') or 0),
         })
@@ -776,7 +778,7 @@ def _editar_nfe(request, loja, doc):
     if request.method == 'POST':
         novo = _processar_emissao_nfe(request, loja, form, doc_origem=doc)
         if novo:
-            return redirect('fiscal_documento_detalhe', pk=novo.id)
+            return redirect('fiscal_documento_arquivo', pk=novo.id, formato='pdf')
         itens_inicial, pagamentos_inicial = _nfe_listas_do_post(request, loja)
     return render(
         request,
@@ -1556,6 +1558,20 @@ def _nfe_listas_do_post(request, loja):
     return itens_inicial, pagamentos_inicial
 
 
+def _emitente_nfe_json(loja) -> dict:
+    cfg = get_or_create_config(loja)
+    end_partes = [p for p in (cfg.logradouro or '', cfg.numero or '') if p]
+    return {
+        'nome': (cfg.razao_social or loja.nome or '').strip(),
+        'cnpj': ''.join(c for c in str(cfg.cnpj or '') if c.isdigit()),
+        'cpf': '',
+        'inscricao_estadual': (cfg.inscricao_estadual or '').strip(),
+        'endereco': ', '.join(end_partes) + ((' — ' + cfg.complemento) if cfg.complemento else ''),
+        'municipio': (cfg.municipio or '').strip(),
+        'uf': (cfg.uf or '').strip()[:2].upper(),
+    }
+
+
 def _emitir_nfe_ctx(request, loja, form, *, doc_origem=None, itens_inicial=None, pagamentos_inicial=None):
     from .forms import FORMA_PAGAMENTO_FISCAL
     return _ctx(
@@ -1567,6 +1583,8 @@ def _emitir_nfe_ctx(request, loja, form, *, doc_origem=None, itens_inicial=None,
         formas_pagamento_json=json.dumps(list(FORMA_PAGAMENTO_FISCAL)),
         itens_inicial_json=json.dumps(itens_inicial or []),
         pagamentos_inicial_json=json.dumps(pagamentos_inicial or []),
+        emitente_json=json.dumps(_emitente_nfe_json(loja)),
+        loja_revenda_gas=(getattr(loja, 'segmento', '') or '') == 'revenda_gas',
         consulta_cnpj_url=reverse('fiscal_api_consulta_cnpj'),
     )
 
@@ -1575,12 +1593,23 @@ def _emitir_nfe_ctx(request, loja, form, *, doc_origem=None, itens_inicial=None,
 @requer_acesso_fiscal
 def fiscal_emitir_nfe(request):
     loja = check_loja(request)
-    form = EmitirNFeForm(request.POST or None, loja=loja)
+    copiar_id = (request.GET.get('copiar') or '').strip()
     itens_inicial, pagamentos_inicial = [], []
+    initial = None
+    if request.method == 'GET' and copiar_id.isdigit():
+        origem = DocumentoFiscal.objects.filter(pk=int(copiar_id), loja=loja, tipo='nfe').first()
+        if origem:
+            initial = dados_edicao_nfe(origem)
+            itens_inicial = initial.pop('itens_inicial', [])
+            pagamentos_inicial = initial.pop('pagamentos_inicial', [])
+            messages.info(request, f'Dados da NF-e #{origem.numero or origem.id} copiados — revise e emita uma nova nota.')
+        else:
+            messages.error(request, 'Só é possível copiar documentos do tipo NF-e desta loja.')
+    form = EmitirNFeForm(request.POST or None, loja=loja, initial=initial)
     if request.method == 'POST':
         doc = _processar_emissao_nfe(request, loja, form)
         if doc:
-            return redirect('fiscal_documento_detalhe', pk=doc.id)
+            return redirect('fiscal_documento_arquivo', pk=doc.id, formato='pdf')
         itens_inicial, pagamentos_inicial = _nfe_listas_do_post(request, loja)
     return render(
         request,
@@ -1612,9 +1641,50 @@ def fiscal_inutilizacao(request):
         obj.criado_por = request.user
         obj.ref = f'inut-{loja.id}-{timezone.now().strftime("%Y%m%d%H%M%S")}'
         obj.status = 'registrado_local'
-        obj.mensagem = 'Registro local. Envio à Focus pode ser feito quando o token estiver ativo.'
+        obj.mensagem = 'Inutilização registrada. Consulte em Documentos (status Inutilizado).'
         obj.save()
-        messages.success(request, 'Pedido de inutilização registrado.')
+        # Espelha cada número inutilizado em DocumentoFiscal para a listagem.
+        modelo = str(obj.modelo or '65')
+        tipo_doc = 'nfe' if modelo in ('55', 'nfe') else 'nfce'
+        n_ini = int(obj.numero_inicial)
+        n_fim = int(obj.numero_final)
+        if n_fim < n_ini:
+            n_ini, n_fim = n_fim, n_ini
+        criados = 0
+        for num in range(n_ini, min(n_fim, n_ini + 200) + 1):
+            ref = f'inut-{loja.id}-{modelo}-s{obj.serie}-n{num}'
+            _, created = DocumentoFiscal.objects.get_or_create(
+                loja=loja,
+                ref=ref,
+                defaults={
+                    'tipo': tipo_doc,
+                    'status': 'inutilizado',
+                    'numero': str(num),
+                    'serie': str(obj.serie),
+                    'mensagem_sefaz': (obj.justificativa or '')[:500],
+                    'motivo_cancelamento': '',
+                    'valor_total': 0,
+                    'criado_por': request.user,
+                    'payload_envio': {
+                        'inutilizacao_id': obj.id,
+                        'modelo': modelo,
+                        'serie': obj.serie,
+                        'numero': num,
+                        'justificativa': obj.justificativa,
+                    },
+                    'payload_retorno': {'status': 'inutilizado'},
+                },
+            )
+            if created:
+                criados += 1
+            else:
+                DocumentoFiscal.objects.filter(loja=loja, ref=ref).exclude(
+                    status='inutilizado',
+                ).update(status='inutilizado', mensagem_sefaz=(obj.justificativa or '')[:500])
+        messages.success(
+            request,
+            f'Inutilização registrada ({criados} número(s) em Documentos como Inutilizado).',
+        )
         return redirect('fiscal_inutilizacao')
     return render(
         request, 'app_pdv/fiscal/inutilizacao.html',
