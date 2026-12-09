@@ -374,7 +374,7 @@ def listar_cadastros(loja, tipo: str) -> list[dict]:
                 'tributacao': o.tributacao,
                 'rotulo': f'{o.cfop} — {o.descricao}',
             }
-            for o in NaturezaOperacaoFiscal.objects.filter(loja=loja, ativa=True).order_by('descricao')
+            for o in NaturezaOperacaoFiscal.objects.filter(loja=loja, ativa=True).order_by('cfop', 'descricao')
         ]
     return []
 

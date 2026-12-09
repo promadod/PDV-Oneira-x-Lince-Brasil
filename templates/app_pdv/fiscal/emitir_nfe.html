@@ -163,6 +163,11 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
     <details class="nfe-accordion" open>
         <summary>Itens <span class="nfe-card-extra" id="nfe_resumo_itens">R$ 0,00</span></summary>
         <div class="nfe-accordion-body">
+            {% if loja_revenda_gas %}
+            <p id="nfe-aviso-gas" class="nfe-hint" style="display:none;color:#ffb74d;border:1px solid rgba(255,183,77,0.45);padding:10px 12px;border-radius:8px;background:rgba(255,183,77,0.08);margin:0 0 12px;">
+                Não é permitido vincular produto <strong>cheio</strong> (P13/P20/P45) com <strong>vasilhame</strong> na mesma NF-e.
+            </p>
+            {% endif %}
             <div class="avulsa-layout">
                 <div>
                     <h4 style="margin:0 0 10px;color:#15a0a5;">Adicionar produto</h4>
@@ -271,6 +276,8 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
     const formas = {{ formas_pagamento_json|default:'[]'|safe }};
     const itensInicial = {{ itens_inicial_json|default:'[]'|safe }};
     const pagsInicial = {{ pagamentos_inicial_json|default:'[]'|safe }};
+    const emitente = {{ emitente_json|default:'{}'|safe }};
+    const lojaRevendaGas = {{ loja_revenda_gas|yesno:"true,false" }};
     const itens = [];
     const pags = [];
 
@@ -454,12 +461,59 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
             if (ev.target === modalFiscal) modalFiscal.classList.remove('aberto');
         });
     }
+    function especieGasDoProduto(prod) {
+        if (!prod) return '';
+        var e = String(prod.especie_gas || prod.peso_especie || '').toLowerCase();
+        if (e === 'cheio' || e === 'vasilhame') return e;
+        var tb = String(prod.tipo_botijao || '');
+        if (tb.indexOf('vazio_') === 0) return 'vasilhame';
+        if (tb === '13' || tb === '20' || tb === '45') return 'cheio';
+        return '';
+    }
+    function conflitoGasCheioVasilhame(novoProd) {
+        if (!lojaRevendaGas) return false;
+        var novo = especieGasDoProduto(novoProd);
+        if (!novo) return false;
+        for (var i = 0; i < itens.length; i++) {
+            var esp = especieGasDoProduto(produtoPorId(itens[i].produto_id));
+            if (!esp) continue;
+            if ((novo === 'cheio' && esp === 'vasilhame') || (novo === 'vasilhame' && esp === 'cheio')) {
+                return true;
+            }
+        }
+        return false;
+    }
+    function atualizarAvisoGas() {
+        var el = document.getElementById('nfe-aviso-gas');
+        if (!el) return;
+        var temCheio = false, temVazio = false;
+        itens.forEach(function (i) {
+            var e = especieGasDoProduto(produtoPorId(i.produto_id));
+            if (e === 'cheio') temCheio = true;
+            if (e === 'vasilhame') temVazio = true;
+        });
+        el.style.display = (temCheio && temVazio) ? '' : 'none';
+    }
+    function resetSelectProduto() {
+        if (!selProd) return;
+        selProd.value = '';
+        if (window.jQuery) {
+            try { jQuery(selProd).val('').trigger('change'); } catch (e) {}
+        }
+        selProd.dispatchEvent(new Event('change', { bubbles: true }));
+    }
     var btnAddItem = document.getElementById('nfe-add-item');
     if (btnAddItem) btnAddItem.addEventListener('click', function () {
         if (!selProd || !selProd.value) { alert('Selecione um produto.'); return; }
         var prod = produtoPorId(selProd.value);
         if (prod && prod.tem_fiscal === false) {
             abrirModalSemFiscal(prod);
+            return;
+        }
+        if (conflitoGasCheioVasilhame(prod)) {
+            var aviso = document.getElementById('nfe-aviso-gas');
+            if (aviso) aviso.style.display = '';
+            alert('Não é permitido vincular produto cheio (P13/P20/P45) com vasilhame na mesma NF-e.');
             return;
         }
         var qtd = numEl(inpQtd) || 1;
@@ -477,8 +531,9 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         inpAcre.value = '0';
         inpPreco.value = '';
         delete inpPreco.dataset.manual;
-        selProd.value = '';
+        resetSelectProduto();
         renderNfeListas();
+        atualizarAvisoGas();
     });
     var btnAddPag = document.getElementById('nfe-add-pag');
     if (btnAddPag) btnAddPag.addEventListener('click', function () {
@@ -505,6 +560,7 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         if (!btn) return;
         itens.splice(parseInt(btn.dataset.idx, 10), 1);
         renderNfeListas();
+        atualizarAvisoGas();
     });
     var listaP = document.getElementById('nfe-lista-pags');
     if (listaP) listaP.addEventListener('click', function (ev) {
@@ -536,6 +592,34 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         });
     });
     renderNfeListas();
+    atualizarAvisoGas();
+
+    function fillCampo(id, val) {
+        var el = document.getElementById(id);
+        if (!el || val === undefined || val === null) return;
+        el.value = val;
+    }
+    function preencherTransportadorEmitente() {
+        if (!emitente) return;
+        fillCampo('id_transportador_nome', emitente.nome || '');
+        fillCampo('id_transportador_cnpj', emitente.cnpj || '');
+        fillCampo('id_transportador_cpf', '');
+        fillCampo('id_transportador_ie', emitente.inscricao_estadual || '');
+        fillCampo('id_transportador_endereco', emitente.endereco || '');
+        fillCampo('id_transportador_municipio', emitente.municipio || '');
+        fillCampo('id_transportador_uf', emitente.uf || '');
+    }
+    var selFrete = document.getElementById('id_modalidade_frete');
+    if (selFrete) {
+        selFrete.addEventListener('change', function () {
+            if (String(selFrete.value) === '3') {
+                preencherTransportadorEmitente();
+            }
+        });
+        if (String(selFrete.value) === '3') {
+            preencherTransportadorEmitente();
+        }
+    }
 
     var sel = document.getElementById('id_natureza_cfop');
     var cfop = document.getElementById('id_cfop');

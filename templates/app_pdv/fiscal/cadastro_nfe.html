@@ -31,6 +31,17 @@
     margin-top: 14px; padding: 14px; border-radius: 8px; border: 1px solid #333; background: #1a1a1a;
 }
 label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
+.cad-sugestoes {
+    position: absolute; z-index: 20; left: 0; right: 0; top: 100%;
+    max-height: 220px; overflow: auto; background: #1e1e1e; border: 1px solid #444;
+    border-radius: 6px; margin-top: 2px; box-shadow: 0 8px 20px rgba(0,0,0,0.45);
+}
+.cad-sugestoes button {
+    display: block; width: 100%; text-align: left; padding: 8px 10px;
+    background: transparent; border: 0; border-bottom: 1px solid #333; color: #eee; cursor: pointer;
+}
+.cad-sugestoes button:hover { background: rgba(21,160,165,0.25); }
+.cad-lista li.cad-nat-pick:hover { background: rgba(21,160,165,0.12); }
 @media (max-width: 700px) { .nfe-grid { grid-template-columns: 1fr; } }
 </style>
 
@@ -47,8 +58,8 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         <p class="nfe-hint">Clientes/fornecedores para importar no card Destinatário.</p>
         <div class="cad-form-box" data-tipo="destinatario">
             <div class="nfe-grid">
-                <div><label>Apelido</label><input class="form-control" name="apelido" placeholder="Ex.: Supergas"></div>
                 <div><label>Nome / razão social *</label><input class="form-control" name="nome" required></div>
+                <div><label>Apelido</label><input class="form-control" name="apelido" placeholder="Ex.: Supergas"></div>
                 <div><label>CNPJ</label><input class="form-control" name="cnpj"></div>
                 <div><label>CPF</label><input class="form-control" name="cpf"></div>
                 <div><label>Indicador IE</label>
@@ -82,13 +93,21 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
     </div>
 </details>
 
-<details class="nfe-accordion" open>
-    <summary>Naturezas da operação <span style="color:#03dac6;font-weight:600;">{{ naturezas|length }}</span></summary>
+<details class="nfe-accordion" id="card-naturezas">
+    <summary>
+        Naturezas da operação <span style="color:#03dac6;font-weight:600;">{{ naturezas|length }}</span>
+        <button type="button" class="btn cad-minimizar" title="Minimizar / expandir" style="margin-left:auto;margin-right:8px;background:#333;color:#eee;padding:4px 10px;font-size:0.85em;" onclick="event.preventDefault();event.stopPropagation();var d=document.getElementById('card-naturezas');if(d)d.open=!d.open;">Minimizar</button>
+    </summary>
     <div class="nfe-accordion-body">
+        <p class="nfe-hint">Digite o CFOP ou a descrição para ver sugestões. Clique em um item da lista para preencher os campos.</p>
         <div class="cad-form-box" data-tipo="natureza">
             <div class="nfe-grid">
-                <div><label>CFOP *</label><input class="form-control" name="cfop" maxlength="4" placeholder="5667"></div>
-                <div><label>Descrição *</label><input class="form-control" name="descricao"></div>
+                <div style="position:relative;">
+                    <label>CFOP *</label>
+                    <input class="form-control" name="cfop" id="nat-cfop" maxlength="4" placeholder="5667" autocomplete="off">
+                    <div id="nat-sugestoes" class="cad-sugestoes" style="display:none;"></div>
+                </div>
+                <div><label>Descrição *</label><input class="form-control" name="descricao" id="nat-descricao" autocomplete="off"></div>
                 <div class="span-2"><label>Tributação</label>
                     <select class="form-control" name="tributacao">
                         {% for val, label in tributacao_choices %}
@@ -101,8 +120,10 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
         </div>
         <ul class="cad-lista" id="lista-natureza">
             {% for item in naturezas %}
-            <li data-id="{{ item.id }}"><div><strong>{{ item.rotulo }}</strong></div>
-                <div class="cad-acoes"><button type="button" class="btn cad-excluir" data-tipo="natureza" data-id="{{ item.id }}" style="background:#555;color:#fff;">Excluir</button></div></li>
+            <li data-id="{{ item.id }}" data-cfop="{{ item.cfop }}" data-descricao="{{ item.descricao }}" data-tributacao="{{ item.tributacao }}" class="cad-nat-pick" style="cursor:pointer;" title="Clique para preencher CFOP e descrição">
+                <div><strong>{{ item.cfop }}</strong> — {{ item.descricao }}</div>
+                <div class="cad-acoes"><button type="button" class="btn cad-excluir" data-tipo="natureza" data-id="{{ item.id }}" style="background:#555;color:#fff;">Excluir</button></div>
+            </li>
             {% empty %}
             <li style="color:#888;">Nenhuma natureza cadastrada.</li>
             {% endfor %}
@@ -141,8 +162,8 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
     <div class="nfe-accordion-body">
         <div class="cad-form-box" data-tipo="transportador">
             <div class="nfe-grid">
-                <div><label>Apelido</label><input class="form-control" name="apelido"></div>
                 <div><label>Razão social</label><input class="form-control" name="nome"></div>
+                <div><label>Apelido</label><input class="form-control" name="apelido"></div>
                 <div><label>CNPJ</label><input class="form-control" name="cnpj"></div>
                 <div><label>CPF</label><input class="form-control" name="cpf"></div>
                 <div><label>IE</label><input class="form-control" name="inscricao_estadual"></div>
@@ -319,6 +340,72 @@ label { display: block; margin-bottom: 4px; font-size: 0.9em; color: #bbb; }
                   if (!res.ok) { alert(res.j.erro || 'Erro ao excluir'); return; }
                   location.reload();
               });
+        });
+    });
+
+    var naturezasCad = [];
+    document.querySelectorAll('#lista-natureza li.cad-nat-pick').forEach(function (li) {
+        naturezasCad.push({
+            cfop: li.getAttribute('data-cfop') || '',
+            descricao: li.getAttribute('data-descricao') || '',
+            tributacao: li.getAttribute('data-tributacao') || 'produto'
+        });
+    });
+    var inpCfop = document.getElementById('nat-cfop');
+    var inpDesc = document.getElementById('nat-descricao');
+    var boxSug = document.getElementById('nat-sugestoes');
+    function preencherNatureza(item) {
+        if (inpCfop) inpCfop.value = item.cfop || '';
+        if (inpDesc) inpDesc.value = item.descricao || '';
+        var trib = document.querySelector('.cad-form-box[data-tipo="natureza"] [name="tributacao"]');
+        if (trib && item.tributacao) trib.value = item.tributacao;
+        if (boxSug) boxSug.style.display = 'none';
+    }
+    function mostrarSugestoes(termo) {
+        if (!boxSug) return;
+        termo = String(termo || '').trim().toLowerCase();
+        if (!termo) { boxSug.style.display = 'none'; boxSug.innerHTML = ''; return; }
+        var hits = naturezasCad.filter(function (n) {
+            return String(n.cfop).indexOf(termo) === 0
+                || String(n.descricao || '').toLowerCase().indexOf(termo) >= 0;
+        }).slice(0, 12);
+        if (!hits.length) { boxSug.style.display = 'none'; boxSug.innerHTML = ''; return; }
+        boxSug.innerHTML = hits.map(function (n) {
+            return '<button type="button" data-cfop="' + n.cfop + '"><strong>' + n.cfop + '</strong> — '
+                + (n.descricao || '') + '</button>';
+        }).join('');
+        boxSug.style.display = '';
+        boxSug.querySelectorAll('button').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var item = naturezasCad.find(function (x) { return x.cfop === btn.getAttribute('data-cfop'); });
+                if (item) preencherNatureza(item);
+            });
+        });
+    }
+    if (inpCfop) {
+        inpCfop.addEventListener('input', function () { mostrarSugestoes(inpCfop.value); });
+        inpCfop.addEventListener('focus', function () { mostrarSugestoes(inpCfop.value); });
+    }
+    if (inpDesc) {
+        inpDesc.addEventListener('input', function () { mostrarSugestoes(inpDesc.value); });
+        inpDesc.addEventListener('focus', function () { if (inpDesc.value) mostrarSugestoes(inpDesc.value); });
+    }
+    document.addEventListener('click', function (ev) {
+        if (boxSug && !ev.target.closest('#nat-sugestoes') && ev.target !== inpCfop && ev.target !== inpDesc) {
+            boxSug.style.display = 'none';
+        }
+    });
+    document.querySelectorAll('#lista-natureza li.cad-nat-pick').forEach(function (li) {
+        li.addEventListener('click', function (ev) {
+            if (ev.target.closest('.cad-excluir')) return;
+            preencherNatureza({
+                cfop: li.getAttribute('data-cfop'),
+                descricao: li.getAttribute('data-descricao'),
+                tributacao: li.getAttribute('data-tributacao')
+            });
+            var card = document.getElementById('card-naturezas');
+            if (card) card.open = true;
+            if (inpCfop) inpCfop.focus();
         });
     });
 })();

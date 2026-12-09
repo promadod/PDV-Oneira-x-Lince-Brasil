@@ -50,6 +50,7 @@
                 <option value="processando" {% if filtro_status == 'processando' %}selected{% endif %}>Processando</option>
                 <option value="erro" {% if filtro_status == 'erro' %}selected{% endif %}>Erro</option>
                 <option value="cancelado" {% if filtro_status == 'cancelado' %}selected{% endif %}>Cancelado</option>
+                <option value="inutilizado" {% if filtro_status == 'inutilizado' %}selected{% endif %}>Inutilizado</option>
                 <option value="denegado" {% if filtro_status == 'denegado' %}selected{% endif %}>Denegado</option>
             </select>
         </div>
@@ -133,6 +134,9 @@
                     <td>
                         <div class="fiscal-link-actions">
                             <a href="{% url 'fiscal_documento_detalhe' d.id %}" class="fiscal-btn fiscal-btn--primary fiscal-btn--sm">Abrir</a>
+                            {% if d.tipo == 'nfe' and d.fiscal_status_key != 'inutilizado' %}
+                            <a href="{% url 'fiscal_emitir_nfe' %}?copiar={{ d.id }}" class="fiscal-btn fiscal-btn--sm" title="Abrir Emitir NF-e com os dados desta nota" style="background:#2a4a5a;color:#eee;">Copiar</a>
+                            {% endif %}
                             {% if d.status == 'erro' or d.status == 'denegado' %}
                             <a href="{% url 'fiscal_documento_editar' d.id %}" class="fiscal-btn fiscal-btn--primary fiscal-btn--sm" title="Corrigir o campo e reemitir">Editar</a>
                             <form method="post" action="{% url 'fiscal_documento_reemitir' d.id %}" data-submit-lock-msg="Reemitindo…">

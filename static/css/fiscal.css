@@ -286,6 +286,12 @@
     color: #ffb74d;
 }
 
+.fiscal-status-pill--inutilizado {
+    background: rgba(158, 158, 158, 0.15);
+    border-color: rgba(158, 158, 158, 0.45);
+    color: #bdbdbd;
+}
+
 .fiscal-status-pill--processando,
 .fiscal-status-pill--contingencia,
 .fiscal-status-pill--rascunho {

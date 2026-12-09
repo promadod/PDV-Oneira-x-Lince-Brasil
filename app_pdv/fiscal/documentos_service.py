@@ -19,23 +19,27 @@ _Q_AUTORIZADO = (
     | (
         Q(chave_acesso__gt='')
         & Q(status_sefaz__in=['100', '150'])
-        & ~Q(status__in=['cancelado', 'denegado'])
+        & ~Q(status__in=['cancelado', 'denegado', 'inutilizado'])
     )
 )
 
 
 def documento_status_efetivo(doc: DocumentoFiscal) -> str:
     """Status para pill da listagem (inclui notas já autorizadas na SEFAZ com status local desatualizado)."""
+    s = (doc.status or 'rascunho').strip().lower()
+    # Cancelado / denegado / inutilizado nunca são sobrescritos pelo payload de autorização.
+    if s in ('cancelado', 'denegado', 'inutilizado'):
+        return s
     payload = doc.payload_retorno if isinstance(doc.payload_retorno, dict) else {}
     ps = (payload.get('status') or '').lower().strip()
+    if ps in ('cancelado', 'denegado', 'inutilizado'):
+        return ps
     if ps in ('autorizado', 'autorizada'):
         return 'autorizado'
-    s = (doc.status or 'rascunho').strip().lower()
     if s in ('autorizado', 'autorizada'):
         return 'autorizado'
     if doc.chave_acesso and (doc.status_sefaz or '').strip() in ('100', '150'):
-        if s not in ('cancelado', 'denegado'):
-            return 'autorizado'
+        return 'autorizado'
     return s
 
 
