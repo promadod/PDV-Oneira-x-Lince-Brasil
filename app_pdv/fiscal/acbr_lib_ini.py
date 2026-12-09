@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+import re
 from datetime import datetime
 
 from django.utils import timezone
@@ -10,6 +11,33 @@ from .nfe_catalog import codigo_uf_ibge, grupo_combustivel_xml
 
 _HOMOLOG_XPROD = 'NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL'
 _TPAG_COM_CARTAO = {'03', '04', '17'}
+
+# SEFAZ TString: [!-ÿ]… — só Latin-1; traços tipográficos (— –) quebram xLgr/xCpl/xNome.
+_SEFAZ_CHAR_MAP = str.maketrans({
+    '\u2014': '-',  # —
+    '\u2013': '-',  # –
+    '\u2212': '-',  # −
+    '\u2018': "'",
+    '\u2019': "'",
+    '\u201c': '"',
+    '\u201d': '"',
+    '\u2026': '...',
+    '\u00a0': ' ',  # nbsp
+    '\t': ' ',
+    '\r': ' ',
+    '\n': ' ',
+})
+
+
+def _texto_sefaz(value, *, max_len: int = 60, default: str = '') -> str:
+    """Normaliza texto para o pattern TString da NF-e (Latin-1, sem espaços nas pontas)."""
+    texto = str(value or '').translate(_SEFAZ_CHAR_MAP)
+    # Remove caracteres fora de U+0020..U+00FF (mantém espaço e Latin-1).
+    texto = ''.join(ch for ch in texto if 0x20 <= ord(ch) <= 0xFF)
+    texto = re.sub(r' +', ' ', texto).strip()
+    if not texto:
+        return (default or '')[:max_len]
+    return texto[:max_len]
 
 
 def _num(value, default=0.0) -> float:
@@ -125,16 +153,16 @@ def _secoes_transporte(payload: dict) -> list[str]:
         cnpj = _digitos(tr.get('cnpj') or tr.get('CNPJ') or tr.get('CNPJCPF'))
         if cnpj:
             transp['CNPJCPF'] = cnpj
-        nome = (tr.get('nome') or tr.get('xNome') or '')[:60]
+        nome = _texto_sefaz(tr.get('nome') or tr.get('xNome'))
         if nome:
             transp['xNome'] = nome
         ie = _digitos(tr.get('inscricao_estadual') or tr.get('IE') or tr.get('ie'))
         if ie:
             transp['IE'] = ie
-        ender = (tr.get('endereco') or tr.get('xEnder') or '')[:60]
+        ender = _texto_sefaz(tr.get('endereco') or tr.get('xEnder'))
         if ender:
             transp['xEnder'] = ender
-        mun = (tr.get('municipio') or tr.get('xMun') or '')[:60]
+        mun = _texto_sefaz(tr.get('municipio') or tr.get('xMun'))
         if mun:
             transp['xMun'] = mun
         uf = (tr.get('uf') or tr.get('UF') or '')[:2].upper()
@@ -147,11 +175,11 @@ def _secoes_transporte(payload: dict) -> list[str]:
         if q:
             pairs['qVol'] = str(int(q))
         if vol.get('especie'):
-            pairs['esp'] = str(vol['especie'])[:60]
+            pairs['esp'] = _texto_sefaz(vol['especie'])
         if vol.get('marca'):
-            pairs['marca'] = str(vol['marca'])[:60]
+            pairs['marca'] = _texto_sefaz(vol['marca'])
         if vol.get('numeracao'):
-            pairs['nVol'] = str(vol['numeracao'])[:60]
+            pairs['nVol'] = _texto_sefaz(vol['numeracao'])
         if vol.get('peso_liquido'):
             pairs['pesoL'] = f'{float(vol["peso_liquido"]):.3f}'
         if vol.get('peso_bruto'):
@@ -227,17 +255,17 @@ def montar_ini_nfe(
     emitente = {
         'CRT': str(cfg.crt or '1'),
         'CNPJCPF': cnpj,
-        'xNome': (cfg.razao_social or cfg.nome_fantasia or 'EMITENTE')[:60],
-        'xFant': (cfg.nome_fantasia or cfg.razao_social or '')[:60],
+        'xNome': _texto_sefaz(cfg.razao_social or cfg.nome_fantasia, default='EMITENTE'),
+        'xFant': _texto_sefaz(cfg.nome_fantasia or cfg.razao_social),
         'IE': _digitos(cfg.inscricao_estadual) or 'ISENTO',
         'IM': _digitos(cfg.inscricao_municipal),
         'CNAE': _digitos(cfg.cnae),
-        'xLgr': (cfg.logradouro or 'NAO INFORMADO')[:60],
-        'nro': (cfg.numero or 'S/N')[:60],
-        'xCpl': (cfg.complemento or '')[:60],
-        'xBairro': (cfg.bairro or 'CENTRO')[:60],
+        'xLgr': _texto_sefaz(cfg.logradouro, default='NAO INFORMADO'),
+        'nro': _texto_sefaz(cfg.numero, default='S/N', max_len=60),
+        'xCpl': _texto_sefaz(cfg.complemento),
+        'xBairro': _texto_sefaz(cfg.bairro, default='CENTRO'),
         'cMun': ibge,
-        'xMun': (cfg.municipio or '')[:60],
+        'xMun': _texto_sefaz(cfg.municipio),
         'cUF': cuf,
         'UF': uf,
         'CEP': _digitos(cfg.cep).zfill(8)[:8],
@@ -250,30 +278,46 @@ def montar_ini_nfe(
 
     cpf = _digitos(payload.get('cpf_destinatario'))
     cnpj_dest = _digitos(payload.get('cnpj_destinatario'))
-    nome_dest = (payload.get('nome_destinatario') or '').strip()
+    nome_dest = _texto_sefaz(payload.get('nome_destinatario'))
     dest_pairs: dict = {}
     if len(cpf) == 11:
         dest_pairs['CNPJCPF'] = cpf
     elif len(cnpj_dest) == 14:
         dest_pairs['CNPJCPF'] = cnpj_dest
     if dest_pairs or nome_dest or tipo == 'nfe':
-        dest_pairs['xNome'] = (nome_dest or 'CONSUMIDOR NAO IDENTIFICADO')[:60]
+        dest_pairs['xNome'] = nome_dest or 'CONSUMIDOR NAO IDENTIFICADO'
         dest_pairs['indIEDest'] = str(int(payload.get('indicador_inscricao_estadual_destinatario') or 9))
         ie_dest = _digitos(payload.get('inscricao_estadual_destinatario'))
         if ie_dest:
             dest_pairs['IE'] = ie_dest
         if payload.get('logradouro_destinatario') or tipo == 'nfe':
             dest_pairs.update({
-                'xLgr': (payload.get('logradouro_destinatario') or payload.get('logradouro') or 'NAO INFORMADO')[:60],
-                'nro': (payload.get('numero_destinatario') or payload.get('numero') or 'S/N')[:60],
-                'xBairro': (payload.get('bairro_destinatario') or payload.get('bairro') or 'CENTRO')[:60],
+                'xLgr': _texto_sefaz(
+                    payload.get('logradouro_destinatario') or payload.get('logradouro'),
+                    default='NAO INFORMADO',
+                ),
+                'nro': _texto_sefaz(
+                    payload.get('numero_destinatario') or payload.get('numero'),
+                    default='S/N',
+                ),
+                'xBairro': _texto_sefaz(
+                    payload.get('bairro_destinatario') or payload.get('bairro'),
+                    default='CENTRO',
+                ),
                 'cMun': _digitos(payload.get('codigo_municipio_destinatario') or payload.get('codigo_municipio') or ibge)[:7],
-                'xMun': (payload.get('municipio_destinatario') or payload.get('municipio') or cfg.municipio or '')[:60],
+                'xMun': _texto_sefaz(
+                    payload.get('municipio_destinatario') or payload.get('municipio') or cfg.municipio,
+                ),
                 'UF': (payload.get('uf_destinatario') or payload.get('uf') or uf)[:2].upper(),
                 'CEP': _digitos(payload.get('cep_destinatario') or payload.get('cep') or cfg.cep).zfill(8)[:8],
                 'cPais': '1058',
                 'xPais': 'BRASIL',
             })
+            x_cpl = _texto_sefaz(
+                payload.get('complemento_destinatario') or payload.get('complemento'),
+            )
+            if x_cpl:
+                dest_pairs['xCpl'] = x_cpl
         sections.append(_section('Destinatario', dest_pairs))
 
     v_prod = 0.0
@@ -292,7 +336,7 @@ def montar_ini_nfe(
         v_desc += desc
         v_outro += outro
         unidade = (item.get('unidade_comercial') or 'UN').upper()[:6]
-        descricao_real = (item.get('descricao') or 'PRODUTO')[:120]
+        descricao_real = _texto_sefaz(item.get('descricao'), max_len=120, default='PRODUTO')
         descricao = descricao_real
         if homologacao and i == 1:
             descricao = _HOMOLOG_XPROD
